@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Посетитель — EAPMS" %}{% endblock %}
+{% block content %}
+<h3 class="mb-3">{% if vis %}{% trans "Редактировать посетителя" %}{% else %}{% trans "Новый посетитель" %}{% endif %}</h3>
+<div class="card shadow-sm p-4">
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label">{% trans "ФИО посетителя" %} *</label>
+                <input type="text" name="full_name" value="{{ vis.full_name|default:'' }}" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">{% trans "Организация (из справочника)" %}</label>
+                <select name="organization_ref" class="form-select">
+                    <option value="">--- {% trans "Выберите организацию" %} ---</option>
+                    {% for o in organizations %}
+                    <option value="{{ o.pk }}" {% if vis and vis.organization_ref_id == o.pk %}selected{% endif %}>{{ o.name }} ({{ o.code }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Или название организации вручную" %}</label>
+                <input type="text" name="organization" value="{{ vis.organization|default:'' }}" class="form-control">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Телефон" %}</label>
+                <input type="text" name="phone" value="{{ vis.phone|default:'' }}" class="form-control">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Документ (маскированный)" %}</label>
+                <input type="text" name="document_reference" value="{{ vis.document_reference|default:'' }}" class="form-control">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">{% trans "Фотография (опционально)" %}</label>
+                <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" class="form-control">
+            </div>
+            <div class="col-md-6 d-flex align-items-end">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="is_active" id="is_active" {% if not vis or vis.is_active %}checked{% endif %}>
+                    <label class="form-check-label" for="is_active">{% trans "Активен" %}</label>
+                </div>
+            </div>
+        </div>
+        <div class="mt-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">{% trans "Сохранить" %}</button>
+            <a href="{% url 'dashboard:visitors_list' %}" class="btn btn-outline-secondary">{% trans "Отмена" %}</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

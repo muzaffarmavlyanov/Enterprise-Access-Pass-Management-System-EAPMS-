@@ -1,0 +1,92 @@
+{% load static i18n %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{% trans "EAPMS — Система управления пропусками" %}{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'vendor/bootstrap.min.css' %}">
+    <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons.min.css' %}">
+    <link rel="stylesheet" href="{% static 'css/eapms.css' %}">
+</head>
+<body>
+<div class="container-fluid">
+    <div class="row">
+        {% if user.is_authenticated %}
+        <nav class="col-md-3 col-lg-2 d-md-block eapms-sidebar p-3">
+            <div class="mb-4">
+                <h5 class="text-white mb-0">EAPMS</h5>
+                <small class="text-secondary">{{ ORGANIZATION_NAME }}</small>
+            </div>
+            <ul class="nav flex-column gap-1">
+                <li class="nav-item">
+                    <a class="nav-link {% if request.path == '/' %}active{% endif %}" href="{% url 'dashboard:index' %}">
+                        {% trans "Dashboard" %}
+                    </a>
+                </li>
+                <li class="nav-item mt-2 text-uppercase small text-secondary px-2">{% trans "Пропуска" %}</li>
+                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:passes_list' %}">{% trans "Все пропуска" %}</a></li>
+                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:passes_permanent' %}">{% trans "Постоянные" %}</a></li>
+                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:passes_temporary' %}">{% trans "Временные" %}</a></li>
+                {% if CAN_MANAGE_PASSES %}
+                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:passes_create' %}">{% trans "Создать пропуск" %}</a></li>
+                {% endif %}
+                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:passes_expired' %}">{% trans "Истёкшие" %}</a></li>
+
+                <li class="nav-item mt-2 text-uppercase small text-secondary px-2">{% trans "Справочники" %}</li>
+                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:departments_list' %}">{% trans "Оргструктура" %}</a></li>
+                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:employees_list' %}">{% trans "Сотрудники" %}</a></li>
+                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:organizations_list' %}">{% trans "Организации" %}</a></li>
+                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:visitors_list' %}">{% trans "Посетители" %}</a></li>
+
+                <li class="nav-item mt-2 text-uppercase small text-secondary px-2">{% trans "Контроль доступа" %}</li>
+                {% if CAN_VALIDATE_QR %}
+                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:qr_scanner' %}">{% trans "QR Validation (КПП)" %}</a></li>
+                {% endif %}
+                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:access_events_list' %}">{% trans "Проходы и события" %}</a></li>
+                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:access_points_list' %}">{% trans "Точки доступа и политики" %}</a></li>
+                {% if CAN_MANAGE_ACCESS_CONTROL %}
+                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:integrations_list' %}">{% trans "Интеграции СКУД" %}</a></li>
+                {% endif %}
+
+                <li class="nav-item mt-2 text-uppercase small text-secondary px-2">{% trans "Администрирование" %}</li>
+                {% if CAN_MANAGE_USERS %}
+                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:users_list' %}">{% trans "Пользователи и роли" %}</a></li>
+                {% endif %}
+                {% if CAN_EXPORT_REPORTS %}
+                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:reports_page' %}">{% trans "Отчёты" %}</a></li>
+                {% endif %}
+                {% if CAN_VIEW_AUDIT %}
+                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:audit_list' %}">{% trans "Журнал аудита" %}</a></li>
+                {% endif %}
+                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:settings_page' %}">{% trans "Настройки" %}</a></li>
+            </ul>
+            <hr class="border-secondary my-3">
+            <div class="small text-secondary mb-2">
+                {{ user.username }}<br>
+                <span class="badge bg-primary">{{ user.get_role_display }}</span>
+            </div>
+            <form method="post" action="{% url 'accounts:logout' %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline-light w-100">{% trans "Выйти" %}</button>
+            </form>
+        </nav>
+        {% endif %}
+
+        <main class="{% if user.is_authenticated %}col-md-9 col-lg-10{% else %}col-12{% endif %} px-md-4 py-4">
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+<script src="{% static 'vendor/bootstrap.bundle.min.js' %}"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

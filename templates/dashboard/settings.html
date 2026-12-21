@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Настройки — EAPMS" %}{% endblock %}
+{% block content %}
+<h3 class="mb-3">{% trans "Настройки и безопасность" %}</h3>
+<div class="card shadow-sm p-4">
+    <p><strong>{% trans "Пользователь:" %}</strong> {{ user.username }} ({{ user.get_role_display }})</p>
+    <p><strong>{% trans "Двухфакторная аутентификация (MFA):" %}</strong>
+        <a href="{% url 'accounts:mfa_setup' %}" class="btn btn-sm btn-outline-primary ms-2">{% trans "Настроить TOTP MFA" %}</a>
+    </p>
+    <p><strong>{% trans "Документация REST API:" %}</strong>
+        <a href="/api/docs/" class="btn btn-sm btn-outline-secondary ms-2">Swagger / OpenAPI 3</a>
+    </p>
+</div>
+{% endblock %}

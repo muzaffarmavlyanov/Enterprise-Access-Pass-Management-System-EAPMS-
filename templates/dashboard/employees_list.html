@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Сотрудники — EAPMS" %}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">{% trans "Сотрудники" %}</h3>
+    {% if CAN_MANAGE_EMPLOYEES %}
+    <a href="{% url 'dashboard:employee_create' %}" class="btn btn-primary">{% trans "Добавить сотрудника" %}</a>
+    {% endif %}
+</div>
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead><tr><th>{% trans "ФИО" %}</th><th>{% trans "Табельный №" %}</th><th>{% trans "Должность" %}</th><th>{% trans "Подразделение" %}</th><th>{% trans "Статус" %}</th><th></th></tr></thead>
+            <tbody>
+            {% for e in employees %}
+                <tr>
+                    <td><strong>{{ e.full_name }}</strong></td>
+                    <td><code>{{ e.employee_code }}</code></td>
+                    <td>{{ e.position }}</td>
+                    <td>{{ e.department.name }}</td>
+                    <td>{% if e.is_active %}<span class="badge bg-success">Активен</span>{% else %}<span class="badge bg-secondary">Неактивен</span>{% endif %}</td>
+                    <td>{% if CAN_MANAGE_EMPLOYEES %}<a href="{% url 'dashboard:employee_edit' e.pk %}" class="btn btn-sm btn-outline-secondary">{% trans "Изменить" %}</a>{% endif %}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6" class="text-center text-muted py-3">{% trans "Сотрудники не добавлены" %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

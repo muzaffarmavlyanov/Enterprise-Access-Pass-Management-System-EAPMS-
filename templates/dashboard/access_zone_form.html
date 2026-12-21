@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Новая зона доступа — EAPMS" %}{% endblock %}
+{% block content %}
+<h3 class="mb-3">{% trans "Создать зону доступа" %}</h3>
+<div class="card shadow-sm p-4">
+    <form method="post">
+        {% csrf_token %}
+        <div class="row g-3">
+            <div class="col-md-4"><label class="form-label">{% trans "Код зоны" %} *</label><input type="text" name="code" class="form-control" placeholder="ZONE-MAIN" required></div>
+            <div class="col-md-4"><label class="form-label">{% trans "Название зоны" %} *</label><input type="text" name="name" class="form-control" placeholder="Основная территория" required></div>
+            <div class="col-md-4"><label class="form-label">{% trans "Здание" %}</label><input type="text" name="building_name" class="form-control" value="Основной корпус"></div>
+            <div class="col-12">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="all_points_tracked" id="all_points_tracked" checked>
+                    <label class="form-check-label" for="all_points_tracked">{% trans "Все точки входа/выхода контролируются (достоверный статус внутри/снаружи)" %}</label>
+                </div>
+            </div>
+        </div>
+        <div class="mt-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">{% trans "Создать" %}</button>
+            <a href="{% url 'dashboard:access_points_list' %}" class="btn btn-outline-secondary">{% trans "Отмена" %}</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

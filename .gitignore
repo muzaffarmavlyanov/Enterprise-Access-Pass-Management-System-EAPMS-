@@ -1,0 +1,54 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+pip-wheel-metadata/
+*.egg-info/
+dist/
+build/
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+.tox/
+.mypy_cache/
+.ruff_cache/
+
+# Django & Local Runtime Data
+*.sqlite3
+*.sqlite3-journal
+staticfiles/
+media/*
+!media/.gitkeep
+
+# Secrets, Local Env & Local Docker Overrides
+.env
+.env.*
+!.env.example
+docker-compose.yml
+docker/certs/*
+!docker/certs/.gitkeep
+
+# Backups & Logs
+backups/
+*.dump
+*.sql
+*.log
+celerybeat-schedule*
+
+# IDEs & OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini

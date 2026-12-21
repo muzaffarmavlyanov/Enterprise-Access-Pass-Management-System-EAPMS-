@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Отчёты — EAPMS" %}{% endblock %}
+{% block content %}
+<h3 class="mb-3">{% trans "Отчётность и экспорт" %}</h3>
+<div class="card shadow-sm p-4">
+    <form method="get" action="/api/v1/reports/" class="row g-3">
+        <div class="col-md-5">
+            <label class="form-label">{% trans "Тип отчёта" %}</label>
+            <select name="type" class="form-select">
+                <option value="passes">{% trans "Все пропуска" %}</option>
+                <option value="permanent_passes">{% trans "Постоянные пропуска" %}</option>
+                <option value="temporary_passes">{% trans "Временные пропуска" %}</option>
+                <option value="inactive_passes">{% trans "Заблокированные / Отз. / Истёкшие" %}</option>
+                <option value="qr_validations">{% trans "QR-проверки" %}</option>
+                <option value="access_events">{% trans "Входы и выходы" %}</option>
+                <option value="denials">{% trans "Отказы" %}</option>
+                <option value="antipassback_anomalies">{% trans "Аномалии Anti-passback" %}</option>
+                <option value="audit">{% trans "Журнал аудита" %}</option>
+                <option value="integrations">{% trans "Состояние интеграций СКУД" %}</option>
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">{% trans "Формат" %}</label>
+            <select name="format" class="form-select">
+                <option value="xlsx">XLSX (Excel)</option>
+                <option value="csv">CSV</option>
+                <option value="pdf">PDF</option>
+            </select>
+        </div>
+        <div class="col-md-3 d-flex align-items-end">
+            <button type="submit" class="btn btn-primary w-100">{% trans "Скачать отчёт" %}</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

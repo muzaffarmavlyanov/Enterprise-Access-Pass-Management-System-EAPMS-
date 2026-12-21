@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Создать пропуск — EAPMS" %}{% endblock %}
+{% block content %}
+<h3 class="mb-3">{% trans "Создать пропуск" %}</h3>
+<div class="card shadow-sm p-4">
+    <form method="post">
+        {% csrf_token %}
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Тип пропуска" %}</label>
+                <select name="pass_type" class="form-select">
+                    <option value="PERMANENT">{% trans "Постоянный" %}</option>
+                    <option value="TEMPORARY">{% trans "Временный" %}</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Номер пропуска" %}</label>
+                <input type="text" name="pass_number" class="form-control" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Режим использования" %}</label>
+                <select name="usage_mode" class="form-select">
+                    <option value="MULTI_USE">{% trans "Многоразовый" %}</option>
+                    <option value="ONE_TIME">{% trans "Одноразовый" %}</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Режим QR" %}</label>
+                <select name="qr_mode" class="form-select">
+                    <option value="DYNAMIC">{% trans "Динамический QR (рекомендуется)" %}</option>
+                    <option value="STATIC">{% trans "Статический QR" %}</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Сотрудник (для постоянного)" %}</label>
+                <select name="employee" class="form-select">
+                    <option value="">---</option>
+                    {% for e in employees %}<option value="{{ e.pk }}">{{ e.full_name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Посетитель (для временного)" %}</label>
+                <select name="visitor" class="form-select">
+                    <option value="">---</option>
+                    {% for v in visitors %}<option value="{{ v.pk }}">{{ v.full_name }} ({{ v.organization }})</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Подразделение" %}</label>
+                <select name="department" class="form-select">
+                    <option value="">---</option>
+                    {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Политика доступа" %}</label>
+                <select name="access_policy" class="form-select">
+                    <option value="">---</option>
+                    {% for pol in policies %}<option value="{{ pol.pk }}">{{ pol.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Действует до (ISO 8601)" %}</label>
+                <input type="text" name="valid_until" class="form-control" placeholder="2026-12-31T18:00:00Z">
+            </div>
+            <div class="col-12">
+                <label class="form-label">{% trans "Комментарий / Цель визита" %}</label>
+                <input type="text" name="visit_purpose" class="form-control">
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary mt-3">{% trans "Создать" %}</button>
+    </form>
+</div>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Оргструктура предприятия — EAPMS" %}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">{% trans "Организационная структура предприятия" %}</h3>
+    {% if CAN_MANAGE_DEPARTMENTS %}
+    <a href="{% url 'dashboard:department_create' %}" class="btn btn-primary">{% trans "Добавить подразделение" %}</a>
+    {% endif %}
+</div>
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead><tr><th>{% trans "Код" %}</th><th>{% trans "Подразделение" %}</th><th>{% trans "Иерархия" %}</th><th>{% trans "Статус" %}</th><th></th></tr></thead>
+            <tbody>
+            {% for d in departments %}
+                <tr>
+                    <td><code>{{ d.code }}</code></td>
+                    <td><strong>{{ d.name }}</strong></td>
+                    <td class="text-muted">{{ d.full_path }}</td>
+                    <td>{% if d.is_active %}<span class="badge bg-success">Активно</span>{% else %}<span class="badge bg-secondary">Архив</span>{% endif %}</td>
+                    <td>{% if CAN_MANAGE_DEPARTMENTS %}<a href="{% url 'dashboard:department_edit' d.pk %}" class="btn btn-sm btn-outline-secondary">{% trans "Изменить" %}</a>{% endif %}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5" class="text-center text-muted py-3">{% trans "Подразделения не добавлены" %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Интеграции СКУД и VMS — EAPMS" %}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">{% trans "Интеграции СКУД и VMS" %}</h3>
+    <a href="{% url 'dashboard:integration_create' %}" class="btn btn-primary">{% trans "Добавить интеграцию" %}</a>
+</div>
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead><tr><th>{% trans "Код" %}</th><th>{% trans "Название" %}</th><th>{% trans "Тип" %}</th><th>{% trans "Режим" %}</th><th>{% trans "Статус" %}</th><th>{% trans "Действия" %}</th></tr></thead>
+            <tbody>
+            {% for i in integrations %}
+                <tr>
+                    <td><code>{{ i.code }}</code></td>
+                    <td><strong>{{ i.name }}</strong></td>
+                    <td>{{ i.get_integration_type_display }}</td>
+                    <td>{% if i.is_mock %}<span class="badge bg-secondary">MOCK / REFERENCE</span>{% else %}<span class="badge bg-primary">PRODUCTION</span>{% endif %}</td>
+                    <td><span class="badge {% if i.health_status == 'HEALTHY' %}bg-success{% else %}bg-warning text-dark{% endif %}">{{ i.get_health_status_display }}</span></td>
+                    <td class="d-flex gap-1">
+                        <form method="post" action="{% url 'dashboard:integration_action' i.pk 'health' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary" type="submit">Health</button></form>
+                        <form method="post" action="{% url 'dashboard:integration_action' i.pk 'sync' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" type="submit">Sync</button></form>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6" class="text-center text-muted py-3">{% trans "Интеграции не настроены" %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

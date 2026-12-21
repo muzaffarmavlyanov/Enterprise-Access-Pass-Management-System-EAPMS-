@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{{ title }} — EAPMS{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">{{ title }}</h3>
+    {% if CAN_MANAGE_PASSES %}
+    <a href="{% url 'dashboard:passes_create' %}" class="btn btn-primary">{% trans "Создать пропуск" %}</a>
+    {% endif %}
+</div>
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-5"><input type="text" name="q" value="{{ q }}" class="form-control" placeholder="{% trans 'Поиск по ФИО, ID, номеру, организации...' %}"></div>
+    <div class="col-md-3">
+        <select name="status" class="form-select">
+            <option value="">{% trans "Все статусы" %}</option>
+            {% for val, label in status_choices %}
+            <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2"><button type="submit" class="btn btn-outline-primary w-100">{% trans "Найти" %}</button></div>
+</form>
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead><tr><th>{% trans "Номер" %}</th><th>{% trans "Public ID" %}</th><th>{% trans "Тип" %}</th><th>{% trans "Владелец" %}</th><th>{% trans "Статус" %}</th><th>{% trans "Действует до" %}</th><th></th></tr></thead>
+            <tbody>
+            {% for p in passes %}
+                <tr>
+                    <td>{{ p.pass_number }}</td>
+                    <td><code>{{ p.public_id }}</code></td>
+                    <td>{{ p.get_pass_type_display }}</td>
+                    <td>{{ p.holder_name }}</td>
+                    <td><span class="badge {% if p.status == 'ACTIVE' %}bg-success{% elif p.status == 'BLOCKED' or p.status == 'REVOKED' %}bg-danger{% else %}bg-secondary{% endif %}">{{ p.get_status_display }}</span></td>
+                    <td>{{ p.valid_until|date:"d.m.Y H:i"|default:"Бессрочно" }}</td>
+                    <td><a href="{% url 'dashboard:pass_detail' p.public_id %}" class="btn btn-sm btn-outline-secondary">{% trans "Открыть" %}</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="7" class="text-center text-muted py-3">{% trans "Пропуска не найдены" %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

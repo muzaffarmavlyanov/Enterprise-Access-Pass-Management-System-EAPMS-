@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Организация — EAPMS" %}{% endblock %}
+{% block content %}
+<h3 class="mb-3">{% if org %}{% trans "Редактировать организацию" %}{% else %}{% trans "Новая организация" %}{% endif %}</h3>
+<div class="card shadow-sm p-4">
+    <form method="post">
+        {% csrf_token %}
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label">{% trans "Название организации" %} *</label>
+                <input type="text" name="name" value="{{ org.name|default:'' }}" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">{% trans "ИНН / Код" %} *</label>
+                <input type="text" name="code" value="{{ org.code|default:'' }}" class="form-control" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Контактное лицо" %}</label>
+                <input type="text" name="contact_person" value="{{ org.contact_person|default:'' }}" class="form-control">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Телефон" %}</label>
+                <input type="text" name="phone" value="{{ org.phone|default:'' }}" class="form-control">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Адрес" %}</label>
+                <input type="text" name="address" value="{{ org.address|default:'' }}" class="form-control">
+            </div>
+            <div class="col-12">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="is_active" id="is_active" {% if not org or org.is_active %}checked{% endif %}>
+                    <label class="form-check-label" for="is_active">{% trans "Активна" %}</label>
+                </div>
+            </div>
+        </div>
+        <div class="mt-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">{% trans "Сохранить" %}</button>
+            <a href="{% url 'dashboard:organizations_list' %}" class="btn btn-outline-secondary">{% trans "Отмена" %}</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

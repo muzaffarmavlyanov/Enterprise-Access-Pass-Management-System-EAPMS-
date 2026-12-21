@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{{ title }} — EAPMS{% endblock %}
+{% block content %}
+<h3 class="mb-3">{{ title }}</h3>
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+            <tbody>
+            {% for r in rows %}
+                <tr>{% for cell in r %}<td>{{ cell }}</td>{% endfor %}</tr>
+            {% empty %}
+                <tr><td colspan="{{ headers|length }}" class="text-center text-muted py-3">{% trans "Записей не найдено" %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

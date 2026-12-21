@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Сотрудник — EAPMS" %}{% endblock %}
+{% block content %}
+<h3 class="mb-3">{% if emp %}{% trans "Редактировать сотрудника" %}{% else %}{% trans "Новый сотрудник" %}{% endif %}</h3>
+<div class="card shadow-sm p-4">
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label">{% trans "ФИО" %} *</label>
+                <input type="text" name="full_name" value="{{ emp.full_name|default:'' }}" class="form-control" required>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">{% trans "Табельный номер" %} *</label>
+                <input type="text" name="employee_code" value="{{ emp.employee_code|default:'' }}" class="form-control" required>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">{% trans "Подразделение" %} *</label>
+                <select name="department" class="form-select" required>
+                    {% for d in departments %}
+                    <option value="{{ d.pk }}" {% if emp and emp.department_id == d.pk %}selected{% endif %}>{{ d.full_path }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Должность" %} *</label>
+                <input type="text" name="position" value="{{ emp.position|default:'' }}" class="form-control" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Email</label>
+                <input type="email" name="email" value="{{ emp.email|default:'' }}" class="form-control">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Телефон" %}</label>
+                <input type="text" name="phone" value="{{ emp.phone|default:'' }}" class="form-control">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">{% trans "Фотография (JPG/PNG/WEBP)" %}</label>
+                <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" class="form-control">
+            </div>
+            <div class="col-md-6 d-flex align-items-end">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="is_active" id="is_active" {% if not emp or emp.is_active %}checked{% endif %}>
+                    <label class="form-check-label" for="is_active">{% trans "Активен" %}</label>
+                </div>
+            </div>
+        </div>
+        <div class="mt-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">{% trans "Сохранить" %}</button>
+            <a href="{% url 'dashboard:employees_list' %}" class="btn btn-outline-secondary">{% trans "Отмена" %}</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

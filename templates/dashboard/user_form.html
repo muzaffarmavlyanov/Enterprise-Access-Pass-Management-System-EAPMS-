@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% if edit_user %}{% trans "Редактировать пользователя" %}{% else %}{% trans "Создать пользователя" %}{% endif %} — EAPMS{% endblock %}
+{% block content %}
+<h3 class="mb-3">{% if edit_user %}{% trans "Редактирование учётной записи" %}: {{ edit_user.username }}{% else %}{% trans "Новый пользователь системы" %}{% endif %}</h3>
+<div class="card shadow-sm p-4">
+    <form method="post">
+        {% csrf_token %}
+        <div class="row g-3">
+            {% if not edit_user %}
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Логин" %} *</label>
+                <input type="text" name="username" class="form-control" required>
+            </div>
+            {% endif %}
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Роль" %} *</label>
+                <select name="role" class="form-select" required>
+                    {% for val, label in role_choices %}
+                    <option value="{{ val }}" {% if edit_user and edit_user.role == val %}selected{% endif %}>{{ label }} ({{ val }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% if edit_user %}{% trans "Новый пароль (оставьте пустым, чтобы не менять)" %}{% else %}{% trans "Пароль (мин. 10 символов)" %} *{% endif %}</label>
+                <input type="password" name="password" class="form-control" {% if not edit_user %}required{% endif %}>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Имя" %}</label>
+                <input type="text" name="first_name" value="{{ edit_user.first_name|default:'' }}" class="form-control">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Фамилия" %}</label>
+                <input type="text" name="last_name" value="{{ edit_user.last_name|default:'' }}" class="form-control">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Email</label>
+                <input type="email" name="email" value="{{ edit_user.email|default:'' }}" class="form-control">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">{% trans "Подразделение" %}</label>
+                <input type="text" name="department_name" value="{{ edit_user.department_name|default:'' }}" class="form-control">
+            </div>
+            <div class="col-md-6 d-flex align-items-end gap-4">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="is_active" id="is_active" {% if not edit_user or edit_user.is_active %}checked{% endif %}>
+                    <label class="form-check-label" for="is_active">{% trans "Активен" %}</label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="can_view_video" id="can_view_video" {% if edit_user and edit_user.can_view_video %}checked{% endif %}>
+                    <label class="form-check-label" for="can_view_video">{% trans "Доступ к архиву VMS" %}</label>
+                </div>
+            </div>
+        </div>
+        <div class="mt-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">{% trans "Сохранить" %}</button>
+            <a href="{% url 'dashboard:users_list' %}" class="btn btn-outline-secondary">{% trans "Отмена" %}</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

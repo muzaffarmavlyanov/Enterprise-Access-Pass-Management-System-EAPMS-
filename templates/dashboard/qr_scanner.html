@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load static i18n %}
+{% block title %}{% trans "QR Validation — EAPMS" %}{% endblock %}
+{% block content %}
+<h3 class="mb-3">{% trans "Проверка QR-пропуска (QR Validation)" %}</h3>
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card shadow-sm p-3">
+            <div class="row g-2 mb-3">
+                <div class="col-md-6">
+                    <label class="form-label">{% trans "Точка доступа (КПП)" %}</label>
+                    <select id="access-point-select" class="form-select">
+                        {% for ap in access_points %}
+                        <option value="{{ ap.code }}">{{ ap.code }} — {{ ap.name }}</option>
+                        {% empty %}
+                        <option value="">{% trans "Нет настроенных точек" %}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">{% trans "Направление" %}</label>
+                    <select id="direction-select" class="form-select">
+                        <option value="ENTRY">{% trans "Вход (ENTRY)" %}</option>
+                        <option value="EXIT">{% trans "Выход (EXIT)" %}</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="mb-2">
+                <label class="form-label">{% trans "Камера (HTTPS / localhost)" %}</label>
+                <select id="camera-select" class="form-select mb-2"></select>
+                <div class="d-flex gap-2">
+                    <button id="btn-start-camera" type="button" class="btn btn-primary">{% trans "Сканировать QR" %}</button>
+                    <button id="btn-stop-camera" type="button" class="btn btn-outline-secondary">{% trans "Остановить" %}</button>
+                </div>
+            </div>
+            <div id="qr-reader" class="my-2"></div>
+
+            <hr>
+            <form id="qr-validate-form">
+                {% csrf_token %}
+                <label class="form-label">{% trans "Аппаратный сканер / Ручной ввод токена" %}</label>
+                <div class="input-group">
+                    <input id="qr-token-input" type="text" class="form-control" placeholder="https://.../verify/...">
+                    <button type="submit" class="btn btn-dark">{% trans "Проверить QR" %}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div id="qr-result-box" class="card p-4 d-none mb-3"></div>
+        <div id="passage-confirm-section" class="card shadow-sm p-3 d-none">
+            <h6>{% trans "Отдельная регистрация фактического прохода" %}</h6>
+            <p class="small text-muted">{% trans "Проверка QR не регистрирует проход автоматически. Подтвердите фактический проход через КПП:" %}</p>
+            <div class="d-flex gap-2">
+                <button id="btn-confirm-passage" type="button" class="btn btn-success">{% trans "Подтвердить проход" %}</button>
+                <button id="btn-record-denial" type="button" class="btn btn-danger">{% trans "Зафиксировать отказ" %}</button>
+            </div>
+            <div id="passage-confirm-status"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="{% static 'vendor/html5-qrcode.min.js' %}"></script>
+<script src="{% static 'js/qr_scanner.js' %}"></script>
+{% endblock %}

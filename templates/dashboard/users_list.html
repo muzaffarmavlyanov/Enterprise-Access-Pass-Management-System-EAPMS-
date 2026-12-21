@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Пользователи и роли — EAPMS" %}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">{% trans "Пользователи системы и роли" %}</h3>
+    <a href="{% url 'dashboard:user_create' %}" class="btn btn-primary">{% trans "Создать пользователя" %}</a>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>{% trans "Логин" %}</th>
+                    <th>{% trans "ФИО / Email" %}</th>
+                    <th>{% trans "Роль" %}</th>
+                    <th>{% trans "Подразделение" %}</th>
+                    <th>{% trans "Видео VMS" %}</th>
+                    <th>{% trans "Статус" %}</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for u in users %}
+                <tr>
+                    <td><strong>{{ u.username }}</strong></td>
+                    <td>{{ u.get_full_name|default:"-" }} <div class="small text-muted">{{ u.email }}</div></td>
+                    <td><span class="badge bg-primary">{{ u.get_role_display }}</span></td>
+                    <td>{{ u.department_name|default:"-" }}</td>
+                    <td>{% if u.can_view_video %}<span class="badge bg-info text-dark">Да</span>{% else %}Нет{% endif %}</td>
+                    <td>{% if u.is_active %}<span class="badge bg-success">Активен</span>{% else %}<span class="badge bg-secondary">Отключён</span>{% endif %}</td>
+                    <td><a href="{% url 'dashboard:user_edit' u.pk %}" class="btn btn-sm btn-outline-secondary">{% trans "Изменить" %}</a></td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-header fw-bold">{% trans "Матрица ролей и полномочий" %}</div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead><tr><th>{% trans "Код роли" %}</th><th>{% trans "Название" %}</th><th>{% trans "Зона ответственности" %}</th></tr></thead>
+            <tbody>
+            {% for item in role_matrix %}
+                <tr>
+                    <td><code>{{ item.role }}</code></td>
+                    <td><strong>{{ item.label }}</strong></td>
+                    <td>{{ item.scope }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

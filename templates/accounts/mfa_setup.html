@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Настройка MFA — EAPMS" %}{% endblock %}
+{% block content %}
+<div class="row justify-content-center mt-4">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h4>{% trans "Настройка двухфакторной аутентификации (TOTP)" %}</h4>
+                {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+                <p class="small text-muted">{% trans "Добавьте следующую строку конфигурации в приложение-аутентификатор:" %}</p>
+                <pre class="bg-light p-2 border rounded small">{{ config_url }}</pre>
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label">{% trans "6-значный код подтверждения" %}</label>
+                        <input type="text" name="token" class="form-control" maxlength="8" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary">{% trans "Подтвердить и включить MFA" %}</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

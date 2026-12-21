@@ -1,0 +1,146 @@
+# =============================================================================
+# EAPMS Docker Compose Sample Configuration
+# Copy this file to `docker-compose.yml` before running:
+#   cp docker-compose-sample.yml docker-compose.yml
+#
+# To change external Nginx ports (e.g., use 8888 instead of 80):
+#   Option A (recommended): set HTTP_PORT=8888 (and HTTPS_PORT=8443) in `.env`
+#   Option B: edit the `ports:` section under `nginx` below (e.g. "8888:80")
+# Also update EAPMS_PUBLIC_BASE_URL and DJANGO_CSRF_TRUSTED_ORIGINS in `.env`.
+# =============================================================================
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - backup_data:/backups
+    networks:
+      - backend_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-eapms_user} -d $${POSTGRES_DB:-eapms_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    networks:
+      - backend_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - media_data:/app/media
+      - static_data:/app/staticfiles
+      - backup_data:/backups
+    networks:
+      - frontend_net
+      - backend_net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/ready/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  celery_worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    command: ["celery", "-A", "config", "worker", "--loglevel=info", "--concurrency=2"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - media_data:/app/media
+      - backup_data:/backups
+    networks:
+      - backend_net
+
+  celery_beat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    command: ["celery", "-A", "config", "beat", "--loglevel=info", "--scheduler", "django_celery_beat.schedulers:DatabaseScheduler"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - backend_net
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      ENABLE_SSL: ${ENABLE_SSL:-True}
+    ports:
+      # Format: "<EXTERNAL_HOST_PORT>:<CONTAINER_PORT>"
+      # Example: set HTTP_PORT=8888 in .env (or change to "8888:80") to expose Nginx on port 8888
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    command: ["/bin/sh", "/etc/nginx/templates-eapms/nginx-entrypoint.sh"]
+    depends_on:
+      web:
+        condition: service_healthy
+    volumes:
+      - ./docker/nginx-http.conf:/etc/nginx/templates-eapms/nginx-http.conf:ro
+      - ./docker/nginx-ssl.conf:/etc/nginx/templates-eapms/nginx-ssl.conf:ro
+      - ./docker/nginx-entrypoint.sh:/etc/nginx/templates-eapms/nginx-entrypoint.sh:ro
+      - static_data:/app/staticfiles:ro
+      - media_data:/app/media:ro
+      - ./docker/certs:/etc/nginx/certs:ro
+    networks:
+      - frontend_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/health/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+  media_data:
+  static_data:
+  backup_data:
+
+networks:
+  frontend_net:
+  backend_net:
+    internal: true

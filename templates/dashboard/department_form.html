@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Подразделение — EAPMS" %}{% endblock %}
+{% block content %}
+<h3 class="mb-3">{% if dept %}{% trans "Редактировать подразделение" %}{% else %}{% trans "Новое подразделение" %}{% endif %}</h3>
+<div class="card shadow-sm p-4">
+    <form method="post">
+        {% csrf_token %}
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Код" %} *</label>
+                <input type="text" name="code" value="{{ dept.code|default:'' }}" class="form-control" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Название" %} *</label>
+                <input type="text" name="name" value="{{ dept.name|default:'' }}" class="form-control" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Вышестоящее подразделение" %}</label>
+                <select name="parent" class="form-select">
+                    <option value="">--- ({% trans "Корневой уровень" %}) ---</option>
+                    {% for p in parents %}
+                    <option value="{{ p.pk }}" {% if dept and dept.parent_id == p.pk %}selected{% endif %}>{{ p.full_path }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="is_active" id="is_active" {% if not dept or dept.is_active %}checked{% endif %}>
+                    <label class="form-check-label" for="is_active">{% trans "Активно" %}</label>
+                </div>
+            </div>
+        </div>
+        <div class="mt-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">{% trans "Сохранить" %}</button>
+            <a href="{% url 'dashboard:departments_list' %}" class="btn btn-outline-secondary">{% trans "Отмена" %}</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

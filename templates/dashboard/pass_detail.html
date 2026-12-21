@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{{ pass_obj.pass_number }} — EAPMS{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h3 class="mb-0">{% trans "Пропуск" %} № {{ pass_obj.pass_number }}</h3>
+        <code class="text-muted">{{ pass_obj.public_id }}</code>
+    </div>
+    <div>
+        <a href="/api/v1/passes/{{ pass_obj.public_id }}/pdf/" class="btn btn-outline-primary">{% trans "Скачать PDF" %}</a>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-7">
+        <div class="card shadow-sm p-3">
+            <dl class="row mb-0">
+                <dt class="col-sm-4">{% trans "Владелец" %}</dt><dd class="col-sm-8">{{ pass_obj.holder_name }}</dd>
+                <dt class="col-sm-4">{% trans "Тип / Режим" %}</dt><dd class="col-sm-8">{{ pass_obj.get_pass_type_display }} / {{ pass_obj.get_usage_mode_display }}</dd>
+                <dt class="col-sm-4">{% trans "Статус" %}</dt><dd class="col-sm-8"><span class="badge bg-info text-dark">{{ pass_obj.get_status_display }}</span></dd>
+                <dt class="col-sm-4">{% trans "Действует до" %}</dt><dd class="col-sm-8">{{ pass_obj.valid_until|default:"Бессрочно" }}</dd>
+            </dl>
+            <hr>
+            <div class="d-flex flex-wrap gap-2">
+                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="block"><button class="btn btn-sm btn-warning" type="submit">{% trans "Заблокировать" %}</button></form>
+                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="unblock"><button class="btn btn-sm btn-success" type="submit">{% trans "Разблокировать" %}</button></form>
+                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reissue_qr"><button class="btn btn-sm btn-outline-primary" type="submit">{% trans "Перевыпустить QR" %}</button></form>
+                <form method="post" onsubmit="return confirm('Подтвердите необратимое аннулирование пропуска:');">{% csrf_token %}<input type="hidden" name="action" value="revoke"><button class="btn btn-sm btn-danger" type="submit">{% trans "Аннулировать" %}</button></form>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-5">
+        <div class="card shadow-sm p-3">
+            <h6>{% trans "Динамический QR-токен" %}</h6>
+            {% if dynamic_qr %}
+                <p class="small text-muted mb-1">{% trans "Действителен до:" %} {{ dynamic_qr.expires_at }}</p>
+                <code class="small d-block bg-light p-2 rounded text-break">{{ dynamic_qr.verification_url }}</code>
+            {% else %}
+                <p class="text-muted small mb-0">{% trans "Динамический QR недоступен для текущего статуса/режима." %}</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

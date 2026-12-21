@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Новая интеграция — EAPMS" %}{% endblock %}
+{% block content %}
+<h3 class="mb-3">{% trans "Добавить интеграцию СКУД / VMS" %}</h3>
+<div class="card shadow-sm p-4">
+    <form method="post">
+        {% csrf_token %}
+        <div class="row g-3">
+            <div class="col-md-4"><label class="form-label">{% trans "Код" %} *</label><input type="text" name="code" class="form-control" placeholder="mock-acs-1" required></div>
+            <div class="col-md-4"><label class="form-label">{% trans "Название" %} *</label><input type="text" name="name" class="form-control" required></div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Тип" %}</label>
+                <select name="integration_type" class="form-select">
+                    {% for val, label in integration_types %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">{% trans "Адаптер" %}</label>
+                <select name="adapter_name" class="form-select">
+                    <option value="mock_acs">mock_acs (MOCK / REFERENCE ACS)</option>
+                    <option value="mock_vms">mock_vms (MOCK / REFERENCE VMS)</option>
+                </select>
+            </div>
+            <div class="col-md-4"><label class="form-label">Endpoint URL</label><input type="url" name="endpoint_url" class="form-control"></div>
+            <div class="col-md-4 d-flex align-items-end">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="is_mock" id="is_mock" checked>
+                    <label class="form-check-label" for="is_mock">{% trans "Тестовый Mock-адаптер" %}</label>
+                </div>
+            </div>
+        </div>
+        <div class="mt-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">{% trans "Создать" %}</button>
+            <a href="{% url 'dashboard:integrations_list' %}" class="btn btn-outline-secondary">{% trans "Отмена" %}</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
