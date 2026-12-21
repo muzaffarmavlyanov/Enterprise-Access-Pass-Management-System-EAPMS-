@@ -55,6 +55,55 @@ docker compose up -d
 ```
 После запуска система будет доступна по адресу `http://<host>:8888/`.
 
+## Добавление SSL-сертификатов в Nginx (Docker) при `ENABLE_SSL=True`
+
+Когда в `.env` задано `ENABLE_SSL=True`, контейнер `nginx` автоматически подключает `docker/nginx-ssl.conf` и ожидает два файла внутри контейнера по пути `/etc/nginx/certs/`:
+- `/etc/nginx/certs/server.crt` — сертификат сервера (или полная цепочка `fullchain.pem`)
+- `/etc/nginx/certs/server.key` — приватный ключ (`privkey.pem`)
+
+В `docker-compose.yml` локальный каталог `./docker/certs` проброшен внутрь контейнера в режиме только чтения (`./docker/certs:/etc/nginx/certs:ro`).
+
+### 1. Разместите сертификаты на хосте
+**Корпоративный CA или Let's Encrypt:**
+```bash
+mkdir -p docker/certs
+cp /path/to/fullchain.pem docker/certs/server.crt
+cp /path/to/privkey.pem docker/certs/server.key
+chmod 644 docker/certs/server.crt
+chmod 600 docker/certs/server.key
+```
+
+**Самоподписанный сертификат (для внутренней сети / теста):**
+```bash
+mkdir -p docker/certs
+openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+  -keyout docker/certs/server.key \
+  -out docker/certs/server.crt \
+  -subj "/CN=access.company.local"
+```
+
+### 2. Настройте `.env` для HTTPS
+```env
+ENABLE_SSL=True
+HTTP_PORT=80
+HTTPS_PORT=443
+EAPMS_PUBLIC_BASE_URL=https://access.company.local
+DJANGO_CSRF_TRUSTED_ORIGINS=https://access.company.local
+```
+*(Если внешний HTTPS-порт отличается от `443`, например `8443`, укажите `HTTPS_PORT=8443` и добавьте `:8443` в `EAPMS_PUBLIC_BASE_URL` и `DJANGO_CSRF_TRUSTED_ORIGINS`.)*
+
+### 3. Примените изменения в Docker
+```bash
+docker compose up -d web nginx
+docker compose logs -f nginx
+```
+При последующем обновлении сертификатов без пересоздания контейнера выполните:
+```bash
+docker compose exec nginx nginx -t && docker compose exec nginx nginx -s reload
+```
+
+> **Примечание:** Файлы в `docker/certs/` (кроме `.gitkeep`) исключены в `.gitignore` и не попадают в Git.
+
 ## Документация
 
 - [docs/architecture.md](docs/architecture.md) — архитектура и модули
