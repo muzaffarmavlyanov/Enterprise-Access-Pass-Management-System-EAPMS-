@@ -33,16 +33,31 @@ def notify_user(
 
 
 def notify_roles(*, roles: list[str], title: str, message: str, level: str = Notification.Level.WARNING, dedup_key: str = "") -> int:
-    """Broadcast a deduplicated notification to all active users in the given roles."""
-    created_count = 0
-    for user in User.objects.filter(role__in=roles, is_active=True):
-        _notif, created = notify_user(
-            recipient=user,
-            title=title,
+    """Broadcast a deduplicated notification to all active users in the given roles using bulk creation."""
+    recipient_ids = list(User.objects.filter(role__in=roles, is_active=True).values_list("pk", flat=True))
+    if not recipient_ids:
+        return 0
+
+    clean_dedup = dedup_key[:128]
+    if clean_dedup:
+        existing_ids = set(
+            Notification.objects.filter(recipient_id__in=recipient_ids, dedup_key=clean_dedup).values_list(
+                "recipient_id", flat=True
+            )
+        )
+        recipient_ids = [uid for uid in recipient_ids if uid not in existing_ids]
+        if not recipient_ids:
+            return 0
+
+    to_create = [
+        Notification(
+            recipient_id=uid,
+            title=title[:200],
             message=message,
             level=level,
-            dedup_key=dedup_key,
+            dedup_key=clean_dedup,
         )
-        if created:
-            created_count += 1
-    return created_count
+        for uid in recipient_ids
+    ]
+    Notification.objects.bulk_create(to_create, ignore_conflicts=True)
+    return len(to_create)

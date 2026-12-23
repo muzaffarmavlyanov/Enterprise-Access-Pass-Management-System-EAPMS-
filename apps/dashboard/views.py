@@ -1,11 +1,17 @@
 """Bootstrap 5.3 Russian server-side views covering all EAPMS menu sections."""
+import uuid
+from datetime import datetime, time
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils.dateparse import parse_datetime
+from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_datetime
 from django.utils.translation import gettext as _
+from django.views.decorators.http import require_POST
 
 from apps.access_control.models import AccessPoint, AccessPolicy
 from apps.access_events.models import AccessEvent
@@ -15,11 +21,16 @@ from apps.audit.models import AuditLog
 from apps.dashboard.services import get_dashboard_metrics
 from apps.departments.models import Department
 from apps.employees.models import Employee
-from apps.integrations.models import Integration
+from apps.notifications.models import Notification
 from apps.passes.models import Pass
 from apps.passes.services import block_pass, create_pass, revoke_pass, unblock_pass
 from apps.qr_validation.services import generate_dynamic_qr, issue_qr_token
-from apps.visitors.models import Visitor
+from apps.visitors.models import Organization, Visitor
+
+
+def paginate_queryset(request, queryset, per_page: int = 25):
+    paginator = Paginator(queryset, per_page)
+    return paginator.get_page(request.GET.get("page"))
 
 
 @login_required
@@ -28,9 +39,24 @@ def index_view(request):
     return render(request, "dashboard/index.html", {"metrics": metrics})
 
 
+def _parse_uuid_or_none(raw_value: str) -> str | None:
+    if not raw_value:
+        return None
+    try:
+        return str(uuid.UUID(raw_value.strip()))
+    except (ValueError, TypeError):
+        return None
+
+
 @login_required
 def passes_list_view(request, filter_mode: str = "all"):
-    qs = Pass.objects.select_related("employee", "visitor", "department", "access_policy").all()
+    qs = Pass.objects.select_related(
+        "employee",
+        "visitor",
+        "visitor__organization_ref",
+        "department",
+        "access_policy",
+    ).all()
     title = _("Все пропуска")
     if filter_mode == "permanent":
         qs = qs.filter(pass_type=Pass.PassType.PERMANENT)
@@ -43,6 +69,18 @@ def passes_list_view(request, filter_mode: str = "all"):
         title = _("Истёкшие пропуска")
 
     q = request.GET.get("q", "").strip()
+    pass_number = request.GET.get("pass_number", "").strip()
+    public_id = request.GET.get("public_id", "").strip()
+    pass_type = request.GET.get("pass_type", "").strip()
+    holder = request.GET.get("holder", "").strip()
+    organization = request.GET.get("organization", "").strip()
+    department = request.GET.get("department", "").strip()
+    status_filter = request.GET.get("status", "").strip()
+    usage_mode = request.GET.get("usage_mode", "").strip()
+    qr_mode = request.GET.get("qr_mode", "").strip()
+    valid_until_from = request.GET.get("valid_until_from", "").strip()
+    valid_until_to = request.GET.get("valid_until_to", "").strip()
+
     if q:
         qs = qs.filter(
             Q(public_id__icontains=q)
@@ -50,21 +88,77 @@ def passes_list_view(request, filter_mode: str = "all"):
             | Q(employee__full_name__icontains=q)
             | Q(visitor__full_name__icontains=q)
             | Q(visitor__organization__icontains=q)
+            | Q(visitor__organization_ref__name__icontains=q)
             | Q(department__name__icontains=q)
         )
-    status_filter = request.GET.get("status", "").strip()
-    if status_filter:
-        qs = qs.filter(status=status_filter)
+    if pass_number:
+        qs = qs.filter(pass_number__icontains=pass_number)
+    if public_id:
+        qs = qs.filter(public_id__icontains=public_id)
+    if pass_type and filter_mode not in {"permanent", "temporary"} and pass_type in Pass.PassType.values:
+        qs = qs.filter(pass_type=pass_type)
+    if holder:
+        qs = qs.filter(Q(employee__full_name__icontains=holder) | Q(visitor__full_name__icontains=holder))
 
+    org_uuid = _parse_uuid_or_none(organization)
+    if org_uuid:
+        qs = qs.filter(visitor__organization_ref_id=org_uuid)
+
+    dept_uuid = _parse_uuid_or_none(department)
+    if dept_uuid:
+        qs = qs.filter(department_id=dept_uuid)
+
+    if status_filter and status_filter in Pass.Status.values:
+        qs = qs.filter(status=status_filter)
+    if usage_mode and usage_mode in Pass.UsageMode.values:
+        qs = qs.filter(usage_mode=usage_mode)
+    if qr_mode and qr_mode in Pass.QRMode.values:
+        qs = qs.filter(qr_mode=qr_mode)
+
+    tz = timezone.get_current_timezone()
+    parsed_from = parse_date(valid_until_from) if valid_until_from else None
+    if parsed_from:
+        qs = qs.filter(valid_until__gte=timezone.make_aware(datetime.combine(parsed_from, time.min), tz))
+    parsed_to = parse_date(valid_until_to) if valid_until_to else None
+    if parsed_to:
+        qs = qs.filter(valid_until__lte=timezone.make_aware(datetime.combine(parsed_to, time.max), tz))
+
+    query_params = request.GET.copy()
+    query_params.pop("page", None)
+    query_string = query_params.urlencode()
+
+    page_obj = paginate_queryset(request, qs)
     return render(
         request,
         "dashboard/passes_list.html",
         {
             "title": title,
-            "passes": qs[:200],
+            "filter_mode": filter_mode,
+            "passes": page_obj,
+            "page_obj": page_obj,
+            "query_string": query_string,
             "q": q,
             "status_filter": status_filter,
+            "filters": {
+                "q": q,
+                "pass_number": pass_number,
+                "public_id": public_id,
+                "pass_type": pass_type,
+                "holder": holder,
+                "organization": organization,
+                "department": department,
+                "status": status_filter,
+                "usage_mode": usage_mode,
+                "qr_mode": qr_mode,
+                "valid_until_from": valid_until_from,
+                "valid_until_to": valid_until_to,
+            },
             "status_choices": Pass.Status.choices,
+            "pass_type_choices": Pass.PassType.choices,
+            "usage_mode_choices": Pass.UsageMode.choices,
+            "qr_mode_choices": Pass.QRMode.choices,
+            "organizations": Organization.objects.all().order_by("name"),
+            "departments": Department.objects.all().order_by("name"),
         },
     )
 
@@ -168,30 +262,11 @@ def qr_scanner_view(request):
 
 
 @login_required
-def employees_list_view(request):
-    items = Employee.objects.select_related("department").all()[:200]
-    rows = [[e.full_name, e.employee_code, e.position, e.department.name, "Активен" if e.is_active else "Неактивен"] for e in items]
-    return render(
-        request,
-        "dashboard/generic_table.html",
-        {"title": _("Сотрудники"), "headers": ["ФИО", "Табельный №", "Должность", "Подразделение", "Статус"], "rows": rows},
-    )
-
-
-@login_required
-def visitors_list_view(request):
-    items = Visitor.objects.all()[:200]
-    rows = [[v.full_name, v.organization, v.phone or "-", "Активен" if v.is_active else "Архив"] for v in items]
-    return render(
-        request,
-        "dashboard/generic_table.html",
-        {"title": _("Посетители"), "headers": ["ФИО", "Организация", "Телефон", "Статус"], "rows": rows},
-    )
-
-
-@login_required
 def access_events_list_view(request):
-    items = AccessEvent.objects.select_related("access_pass", "access_point", "operator").all()[:200]
+    page_obj = paginate_queryset(
+        request,
+        AccessEvent.objects.select_related("access_pass", "access_point", "operator").all(),
+    )
     rows = [
         [
             e.timestamp.strftime("%d.%m.%Y %H:%M:%S"),
@@ -202,7 +277,7 @@ def access_events_list_view(request):
             e.get_source_display(),
             e.operator.username if e.operator else "-",
         ]
-        for e in items
+        for e in page_obj
     ]
     return render(
         request,
@@ -211,58 +286,26 @@ def access_events_list_view(request):
             "title": _("Проходы и события"),
             "headers": ["Время", "Тип", "Результат", "Пропуск", "Точка", "Источник", "Оператор"],
             "rows": rows,
+            "page_obj": page_obj,
         },
     )
 
 
 @login_required
-def access_points_list_view(request):
-    items = AccessPoint.objects.select_related("zone", "controller").all()[:200]
-    rows = [
-        [
-            ap.code,
-            ap.name,
-            ap.get_point_type_display(),
-            ap.zone.name,
-            ap.controller.name if ap.controller else "-",
-            ap.vms_camera_id or "-",
-        ]
-        for ap in items
-    ]
-    return render(
+def notifications_list_view(request):
+    page_obj = paginate_queryset(
         request,
-        "dashboard/generic_table.html",
-        {
-            "title": _("Точки доступа"),
-            "headers": ["Код", "Название", "Тип", "Зона", "Контроллер", "Камера VMS"],
-            "rows": rows,
-        },
+        Notification.objects.filter(recipient=request.user).order_by("-created_at"),
     )
+    return render(request, "dashboard/notifications_list.html", {"page_obj": page_obj})
 
 
-@role_required(UserRole.SYSTEM_ADMIN, UserRole.SECURITY_ADMIN, UserRole.ACCESS_CONTROL_ADMIN)
-def integrations_list_view(request):
-    items = Integration.objects.all()
-    rows = [
-        [
-            i.code,
-            i.name,
-            i.get_integration_type_display(),
-            "MOCK / REFERENCE" if i.is_mock else "PRODUCTION",
-            i.get_health_status_display(),
-            i.last_health_check_at.strftime("%d.%m.%Y %H:%M") if i.last_health_check_at else "-",
-        ]
-        for i in items
-    ]
-    return render(
-        request,
-        "dashboard/generic_table.html",
-        {
-            "title": _("Интеграции СКУД и VMS"),
-            "headers": ["Код", "Название", "Тип", "Режим", "Статус", "Проверка"],
-            "rows": rows,
-        },
-    )
+@login_required
+@require_POST
+def notifications_mark_all_read_view(request):
+    Notification.objects.filter(recipient=request.user, is_read=False).update(is_read=True)
+    messages.success(request, _("Все уведомления отмечены прочитанными."))
+    return redirect("dashboard:notifications_list")
 
 
 @role_required(UserRole.SYSTEM_ADMIN, UserRole.SECURITY_ADMIN, UserRole.AUDITOR, UserRole.HR_MANAGER, UserRole.ACCESS_CONTROL_ADMIN)
@@ -272,7 +315,7 @@ def reports_page_view(request):
 
 @role_required(UserRole.SYSTEM_ADMIN, UserRole.SECURITY_ADMIN, UserRole.AUDITOR)
 def audit_list_view(request):
-    items = AuditLog.objects.select_related("actor").all()[:200]
+    page_obj = paginate_queryset(request, AuditLog.objects.select_related("actor").all())
     rows = [
         [
             a.timestamp.strftime("%d.%m.%Y %H:%M:%S"),
@@ -282,7 +325,7 @@ def audit_list_view(request):
             a.result,
             a.correlation_id,
         ]
-        for a in items
+        for a in page_obj
     ]
     return render(
         request,
@@ -291,6 +334,7 @@ def audit_list_view(request):
             "title": _("Журнал аудита"),
             "headers": ["Время", "Актор", "Действие", "Объект", "Результат", "Correlation ID"],
             "rows": rows,
+            "page_obj": page_obj,
         },
     )
 

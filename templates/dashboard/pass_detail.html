@@ -21,6 +21,7 @@
                 <dt class="col-sm-4">{% trans "Статус" %}</dt><dd class="col-sm-8"><span class="badge bg-info text-dark">{{ pass_obj.get_status_display }}</span></dd>
                 <dt class="col-sm-4">{% trans "Действует до" %}</dt><dd class="col-sm-8">{{ pass_obj.valid_until|default:"Бессрочно" }}</dd>
             </dl>
+            {% if CAN_MANAGE_PASSES %}
             <hr>
             <div class="d-flex flex-wrap gap-2">
                 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="block"><button class="btn btn-sm btn-warning" type="submit">{% trans "Заблокировать" %}</button></form>
@@ -28,6 +29,7 @@
                 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reissue_qr"><button class="btn btn-sm btn-outline-primary" type="submit">{% trans "Перевыпустить QR" %}</button></form>
                 <form method="post" onsubmit="return confirm('Подтвердите необратимое аннулирование пропуска:');">{% csrf_token %}<input type="hidden" name="action" value="revoke"><button class="btn btn-sm btn-danger" type="submit">{% trans "Аннулировать" %}</button></form>
             </div>
+            {% endif %}
         </div>
     </div>
     <div class="col-md-5">

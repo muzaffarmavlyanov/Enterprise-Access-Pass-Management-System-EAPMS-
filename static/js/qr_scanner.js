@@ -41,26 +41,63 @@
         renderValidationResult(data);
     }
 
+    function appendLabeledRow(container, labelText, valueText) {
+        const row = document.createElement("div");
+        const strong = document.createElement("strong");
+        strong.textContent = labelText;
+        row.appendChild(strong);
+        row.appendChild(document.createTextNode(" " + valueText));
+        container.appendChild(row);
+    }
+
     function renderValidationResult(data) {
         if (!resultBox) return;
         resultBox.classList.remove("d-none", "qr-result-valid", "qr-result-invalid");
+        resultBox.textContent = "";
+
         if (data.valid) {
             resultBox.classList.add("qr-result-valid");
             const h = data.holder || {};
-            resultBox.innerHTML =
-                '<h5 class="text-success fw-bold mb-2">VALID — Пропуск действителен</h5>' +
-                `<div><strong>Владелец:</strong> ${h.holder_name || "-"}</div>` +
-                `<div><strong>ID пропуска:</strong> ${h.public_id || "-"} (${h.pass_number || "-"})</div>` +
-                `<div><strong>Тип / Режим:</strong> ${h.pass_type || "-"} / ${h.qr_mode || "-"}</div>` +
-                `<div><strong>Подразделение / Организация:</strong> ${h.department || h.organization || "-"}</div>` +
-                `<div class="small text-muted mt-1">Проверка выполнена: ${data.checked_at || ""} (проход ещё НЕ зарегистрирован)</div>`;
+
+            const heading = document.createElement("h5");
+            heading.className = "text-success fw-bold mb-2";
+            heading.textContent = "VALID — Пропуск действителен";
+            resultBox.appendChild(heading);
+
+            appendLabeledRow(resultBox, "Владелец:", h.holder_name || "-");
+            appendLabeledRow(resultBox, "ID пропуска:", `${h.public_id || "-"} (${h.pass_number || "-"})`);
+            appendLabeledRow(resultBox, "Тип / Режим:", `${h.pass_type || "-"} / ${h.qr_mode || "-"}`);
+            appendLabeledRow(resultBox, "Подразделение / Организация:", h.department || h.organization || "-");
+
+            const meta = document.createElement("div");
+            meta.className = "small text-muted mt-1";
+            meta.textContent = `Проверка выполнена: ${data.checked_at || ""} (проход ещё НЕ зарегистрирован)`;
+            resultBox.appendChild(meta);
+
             if (confirmSection) confirmSection.classList.remove("d-none");
         } else {
             resultBox.classList.add("qr-result-invalid");
-            resultBox.innerHTML =
-                '<h5 class="text-danger fw-bold mb-2">INVALID — Доступ не подтверждён</h5>' +
-                `<div><strong>Код причины:</strong> <code>${data.reason_code || "UNKNOWN"}</code></div>` +
-                `<div class="small text-muted mt-1">Проверка выполнена: ${data.checked_at || ""}</div>`;
+
+            const heading = document.createElement("h5");
+            heading.className = "text-danger fw-bold mb-2";
+            heading.textContent = "INVALID — Доступ не подтверждён";
+            resultBox.appendChild(heading);
+
+            const reasonRow = document.createElement("div");
+            const strong = document.createElement("strong");
+            strong.textContent = "Код причины:";
+            const codeEl = document.createElement("code");
+            codeEl.textContent = data.reason_code || "UNKNOWN";
+            reasonRow.appendChild(strong);
+            reasonRow.appendChild(document.createTextNode(" "));
+            reasonRow.appendChild(codeEl);
+            resultBox.appendChild(reasonRow);
+
+            const meta = document.createElement("div");
+            meta.className = "small text-muted mt-1";
+            meta.textContent = `Проверка выполнена: ${data.checked_at || ""}`;
+            resultBox.appendChild(meta);
+
             if (confirmSection) confirmSection.classList.remove("d-none");
         }
     }
@@ -123,7 +160,7 @@
         Html5Qrcode.getCameras()
             .then(function (devices) {
                 if (cameraSelect && devices && devices.length) {
-                    cameraSelect.innerHTML = "";
+                    cameraSelect.textContent = "";
                     devices.forEach(function (d) {
                         const opt = document.createElement("option");
                         opt.value = d.id;

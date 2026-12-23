@@ -30,9 +30,9 @@ class PrivilegedRoleMFAMiddleware:
             and getattr(user, "requires_mfa", False)
             and not any(path.startswith(prefix) for prefix in EXEMPT_PREFIXES)
         ):
-            # Enforce MFA when the user has a confirmed OTP device or explicit override
-            has_device = user_has_device(user, confirmed=True)
-            if (has_device or user.mfa_required_override) and not user.is_verified():
+            # Enforce MFA for all privileged roles (both enrolled and unenrolled)
+            if not user.is_verified():
+                has_device = user_has_device(user, confirmed=True)
                 if path.startswith("/api/"):
                     return JsonResponse(
                         {

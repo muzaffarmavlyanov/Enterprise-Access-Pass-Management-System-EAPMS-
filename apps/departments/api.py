@@ -31,3 +31,29 @@ class DepartmentViewSet(viewsets.ModelViewSet):
             new_values={"name": obj.name, "code": obj.code},
             request=self.request,
         )
+
+    def perform_update(self, serializer):
+        old_data = {"name": serializer.instance.name, "code": serializer.instance.code, "is_active": serializer.instance.is_active}
+        obj = serializer.save()
+        log_audit_event(
+            actor=self.request.user,
+            action="DEPARTMENT_UPDATED",
+            object_type="Department",
+            object_id=str(obj.pk),
+            old_values=old_data,
+            new_values={"name": obj.name, "code": obj.code, "is_active": obj.is_active},
+            request=self.request,
+        )
+
+    def perform_destroy(self, instance):
+        obj_id = str(instance.pk)
+        old_data = {"name": instance.name, "code": instance.code}
+        instance.delete()
+        log_audit_event(
+            actor=self.request.user,
+            action="DEPARTMENT_DELETED",
+            object_type="Department",
+            object_id=obj_id,
+            old_values=old_data,
+            request=self.request,
+        )

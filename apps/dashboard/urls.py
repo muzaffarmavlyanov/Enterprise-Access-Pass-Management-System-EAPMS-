@@ -45,7 +45,9 @@ urlpatterns = [
     path("integrations/", admin_views.integrations_list_view, name="integrations_list"),
     path("integrations/create/", admin_views.integration_create_view, name="integration_create"),
     path("integrations/<uuid:integ_id>/<str:action_name>/", admin_views.integration_action_view, name="integration_action"),
-    # Reports, Audit, Settings
+    # Notifications, Reports, Audit, Settings
+    path("notifications/", views.notifications_list_view, name="notifications_list"),
+    path("notifications/read-all/", views.notifications_mark_all_read_view, name="notifications_read_all"),
     path("reports/", views.reports_page_view, name="reports_page"),
     path("audit/", views.audit_list_view, name="audit_list"),
     path("settings/", views.settings_page_view, name="settings_page"),

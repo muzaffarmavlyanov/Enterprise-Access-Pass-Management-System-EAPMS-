@@ -6,7 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}{% trans "EAPMS — Система управления пропусками" %}{% endblock %}</title>
     <link rel="stylesheet" href="{% static 'vendor/bootstrap.min.css' %}">
-    <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons.min.css' %}">
     <link rel="stylesheet" href="{% static 'css/eapms.css' %}">
 </head>
 <body>
@@ -22,6 +21,14 @@
                 <li class="nav-item">
                     <a class="nav-link {% if request.path == '/' %}active{% endif %}" href="{% url 'dashboard:index' %}">
                         {% trans "Dashboard" %}
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link d-flex justify-content-between align-items-center" href="{% url 'dashboard:notifications_list' %}">
+                        <span>{% trans "Уведомления" %}</span>
+                        {% if UNREAD_NOTIFICATIONS_COUNT %}
+                        <span class="badge bg-danger rounded-pill">{{ UNREAD_NOTIFICATIONS_COUNT }}</span>
+                        {% endif %}
                     </a>
                 </li>
                 <li class="nav-item mt-2 text-uppercase small text-secondary px-2">{% trans "Пропуска" %}</li>

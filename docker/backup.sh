@@ -16,4 +16,7 @@ PGPASSWORD="${POSTGRES_PASSWORD}" pg_dump \
 echo "[EAPMS Backup] Archiving local media files..."
 tar -czf "${BACKUP_DIR}/media.tar.gz" -C /app media
 
+echo "[EAPMS Backup] Generating SHA-256 checksums..."
+(cd "${BACKUP_DIR}" && sha256sum database.dump media.tar.gz > SHA256SUMS)
+
 echo "[EAPMS Backup] Completed: ${BACKUP_DIR}"

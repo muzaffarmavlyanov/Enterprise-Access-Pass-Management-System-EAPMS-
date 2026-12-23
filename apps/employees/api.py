@@ -65,3 +65,16 @@ class EmployeeViewSet(viewsets.ModelViewSet):
             new_values={"full_name": obj.full_name, "is_active": obj.is_active},
             request=self.request,
         )
+
+    def perform_destroy(self, instance):
+        obj_id = str(instance.pk)
+        old_data = {"full_name": instance.full_name, "employee_code": instance.employee_code}
+        instance.delete()
+        log_audit_event(
+            actor=self.request.user,
+            action="EMPLOYEE_DELETED",
+            object_type="Employee",
+            object_id=obj_id,
+            old_values=old_data,
+            request=self.request,
+        )

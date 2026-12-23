@@ -24,6 +24,10 @@ else:
     SECURE_HSTS_PRELOAD = False
 
 SECURE_REFERRER_POLICY = "same-origin"
+TRUSTED_PROXY_NETWORKS = env.list(  # noqa: F405
+    "TRUSTED_PROXY_NETWORKS",
+    default=["127.0.0.1/32", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+)
 
 # Redis-backed cache in production
 CACHES = {

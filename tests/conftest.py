@@ -162,3 +162,23 @@ def mock_integrations(db):
 @pytest.fixture
 def future_dt():
     return timezone.now() + timedelta(days=5)
+
+
+@pytest.fixture
+def login_with_mfa():
+    """Log a user into a Django test client and mark a confirmed TOTP device verified in session."""
+    from django_otp import DEVICE_ID_SESSION_KEY
+    from django_otp.plugins.otp_totp.models import TOTPDevice
+
+    def _login(client_obj, user):
+        device, _ = TOTPDevice.objects.get_or_create(user=user, name="default", defaults={"confirmed": True})
+        if not device.confirmed:
+            device.confirmed = True
+            device.save(update_fields=["confirmed"])
+        client_obj.force_login(user)
+        session = client_obj.session
+        session[DEVICE_ID_SESSION_KEY] = device.persistent_id
+        session.save()
+        return device
+
+    return _login

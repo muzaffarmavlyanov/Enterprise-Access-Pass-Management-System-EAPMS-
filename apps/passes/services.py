@@ -90,6 +90,27 @@ def block_pass(*, access_pass: Pass, actor: User, reason: str = "", request=None
     return locked
 
 
+def _consume_maker_checker_approval(
+    *,
+    approval: CriticalActionApproval,
+    expected_action_type: str,
+    target_public_id: str,
+) -> CriticalActionApproval:
+    """Atomically lock, validate object/action binding, and mark a Maker-Checker approval executed."""
+    locked_approval = CriticalActionApproval.objects.select_for_update().get(pk=approval.pk)
+    if locked_approval.status != CriticalActionApproval.Status.APPROVED:
+        raise ValidationError(_("Запрос maker-checker не утверждён или уже выполнен."))
+    if locked_approval.approved_by_id is None or locked_approval.approved_by_id == locked_approval.requested_by_id:
+        raise ValidationError(_("Нарушение разделения обязанностей (maker-checker)."))
+    if locked_approval.action_type != expected_action_type:
+        raise ValidationError(_("Тип действия запроса maker-checker не соответствует выполняемой операции."))
+    if str(locked_approval.target_object_id) != str(target_public_id):
+        raise ValidationError(_("Запрос maker-checker относится к другому пропуску."))
+    locked_approval.status = CriticalActionApproval.Status.EXECUTED
+    locked_approval.save(update_fields=["status"])
+    return locked_approval
+
+
 @transaction.atomic
 def unblock_pass(*, access_pass: Pass, actor: User, reason: str = "", approval: CriticalActionApproval | None = None, request=None) -> Pass:
     if actor.role not in {UserRole.SYSTEM_ADMIN, UserRole.SECURITY_ADMIN}:
@@ -98,12 +119,11 @@ def unblock_pass(*, access_pass: Pass, actor: User, reason: str = "", approval: 
     if locked.status != Pass.Status.BLOCKED:
         raise ValidationError(_("Разблокировать можно только заблокированный пропуск."))
     if approval is not None:
-        if approval.status != CriticalActionApproval.Status.APPROVED:
-            raise ValidationError(_("Запрос maker-checker не утверждён."))
-        if approval.approved_by_id == approval.requested_by_id:
-            raise ValidationError(_("Нарушение разделения обязанностей (maker-checker)."))
-        approval.status = CriticalActionApproval.Status.EXECUTED
-        approval.save(update_fields=["status"])
+        _consume_maker_checker_approval(
+            approval=approval,
+            expected_action_type=CriticalActionApproval.ActionType.UNBLOCK_PASS,
+            target_public_id=locked.public_id,
+        )
 
     old_status = locked.status
     locked.status = Pass.Status.ACTIVE
@@ -137,12 +157,11 @@ def revoke_pass(*, access_pass: Pass, actor: User, reason: str = "", approval: C
         raise ValidationError(_("Пропуск уже аннулирован."))
 
     if approval is not None:
-        if approval.status != CriticalActionApproval.Status.APPROVED:
-            raise ValidationError(_("Запрос maker-checker не утверждён."))
-        if approval.approved_by_id == approval.requested_by_id:
-            raise ValidationError(_("Нарушение разделения обязанностей (maker-checker)."))
-        approval.status = CriticalActionApproval.Status.EXECUTED
-        approval.save(update_fields=["status"])
+        _consume_maker_checker_approval(
+            approval=approval,
+            expected_action_type=CriticalActionApproval.ActionType.REVOKE_PERMANENT_PASS,
+            target_public_id=locked.public_id,
+        )
 
     old_status = locked.status
     locked.status = Pass.Status.REVOKED
@@ -234,3 +253,40 @@ def approve_temporary_pass(*, access_pass: Pass, actor: User, request=None) -> P
         request=request,
     )
     return locked
+
+
+@transaction.atomic
+def reissue_pass_qr(*, access_pass: Pass, actor: User, request=None):
+    """Reissue QR token only for ACTIVE passes by roles authorized for the pass type."""
+    locked = Pass.objects.select_for_update().get(pk=access_pass.pk)
+    if locked.pass_type == Pass.PassType.PERMANENT and actor.role not in {
+        UserRole.SYSTEM_ADMIN,
+        UserRole.SECURITY_ADMIN,
+        UserRole.PASS_REGISTRAR,
+        UserRole.HR_MANAGER,
+    }:
+        raise PermissionDenied(_("Недостаточно прав для перевыпуска QR постоянного пропуска."))
+    if locked.pass_type == Pass.PassType.TEMPORARY and actor.role not in {
+        UserRole.SYSTEM_ADMIN,
+        UserRole.SECURITY_ADMIN,
+        UserRole.PASS_REGISTRAR,
+        UserRole.RECEPTION,
+    }:
+        raise PermissionDenied(_("Недостаточно прав для перевыпуска QR временного пропуска."))
+    if locked.status != Pass.Status.ACTIVE:
+        raise ValidationError(_("Перевыпуск QR возможен только для активного пропуска."))
+
+    from apps.qr_validation.services import issue_qr_token
+
+    token_obj, signed, url = issue_qr_token(access_pass=locked, actor=actor, request=request)
+    log_audit_event(
+        actor=actor,
+        action="PASS_QR_REISSUED",
+        object_type="Pass",
+        object_id=locked.public_id,
+        new_values={"version": token_obj.version, "key_id": token_obj.key_id, "mode": token_obj.mode},
+        result="SUCCESS",
+        description="Перевыпущен QR-токен пропуска",
+        request=request,
+    )
+    return token_obj, signed, url

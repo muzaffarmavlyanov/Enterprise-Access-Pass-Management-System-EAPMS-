@@ -59,7 +59,14 @@ def run_health_check(integration: Integration, actor=None, request=None) -> dict
 
 def process_outbox_command(command: IntegrationCommand) -> IntegrationCommand:
     """Execute one outbox command with exponential backoff and DLQ transition."""
-    adapter = get_adapter(command.integration)
+    try:
+        adapter = get_adapter(command.integration)
+    except ValueError as exc:
+        command.status = IntegrationCommand.Status.DEAD_LETTER
+        command.last_error = str(exc)
+        command.save(update_fields=["status", "last_error", "updated_at"])
+        return command
+
     if not isinstance(adapter, AccessControlAdapter):
         command.status = IntegrationCommand.Status.DEAD_LETTER
         command.last_error = "Integration adapter does not support ACS commands."

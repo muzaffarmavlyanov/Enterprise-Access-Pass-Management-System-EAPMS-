@@ -30,4 +30,34 @@
         </table>
     </div>
 </div>
+
+<div class="card shadow-sm mt-4">
+    <div class="card-header bg-white fw-semibold">{% trans "Очередь команд СКУД / DLQ (последние ошибки и ретраи)" %}</div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>{% trans "Интеграция" %}</th>
+                    <th>{% trans "Команда" %}</th>
+                    <th>{% trans "Статус" %}</th>
+                    <th>{% trans "Попытки" %}</th>
+                    <th>{% trans "Последняя ошибка" %}</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for cmd in dlq_commands %}
+                <tr>
+                    <td><code>{{ cmd.integration.code }}</code></td>
+                    <td>{{ cmd.command_type }}</td>
+                    <td><span class="badge {% if cmd.status == 'DEAD_LETTER' %}bg-danger{% else %}bg-warning text-dark{% endif %}">{{ cmd.status }}</span></td>
+                    <td>{{ cmd.retry_count }}/{{ cmd.max_retries }}</td>
+                    <td class="small text-muted">{{ cmd.last_error|default:"-" }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5" class="text-center text-muted py-3">{% trans "Ошибок доставки и команд в DLQ нет" %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
 {% endblock %}

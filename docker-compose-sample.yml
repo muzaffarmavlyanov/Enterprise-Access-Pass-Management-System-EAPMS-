@@ -30,11 +30,20 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    command:
+      - "redis-server"
+      - "--appendonly"
+      - "yes"
+      - "--requirepass"
+      - "${REDIS_PASSWORD:-change-me-redis-password}"
+      - "--maxmemory"
+      - "256mb"
+      - "--maxmemory-policy"
+      - "allkeys-lru"
     networks:
       - backend_net
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD:-change-me-redis-password}\" ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -84,6 +93,11 @@ services:
       - backup_data:/backups
     networks:
       - backend_net
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$HOSTNAME --timeout=5 | grep -q pong"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
   celery_beat:
     build:
@@ -101,13 +115,15 @@ services:
         condition: service_healthy
     networks:
       - backend_net
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import os, glob; ok = any('celery' in open(p).read() and 'beat' in open(p).read() for p in glob.glob('/proc/[0-9]*/cmdline')); raise SystemExit(0 if ok else 1)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped
-    env_file:
-      - path: .env
-        required: false
     environment:
       ENABLE_SSL: ${ENABLE_SSL:-True}
     ports:

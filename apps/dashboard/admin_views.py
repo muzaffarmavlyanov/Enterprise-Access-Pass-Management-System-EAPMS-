@@ -214,8 +214,10 @@ def department_edit_view(request, dept_id):
 
 @login_required
 def employees_list_view(request):
-    employees = Employee.objects.select_related("department").all().order_by("full_name")[:300]
-    return render(request, "dashboard/employees_list.html", {"employees": employees})
+    from apps.dashboard.views import paginate_queryset
+
+    page_obj = paginate_queryset(request, Employee.objects.select_related("department").all().order_by("full_name"))
+    return render(request, "dashboard/employees_list.html", {"employees": page_obj, "page_obj": page_obj})
 
 
 @role_required(UserRole.SYSTEM_ADMIN, UserRole.SECURITY_ADMIN, UserRole.HR_MANAGER)
@@ -225,7 +227,7 @@ def employee_create_view(request):
         try:
             if photo:
                 validate_uploaded_file(photo, allow_pdf=False)
-            emp = Employee.objects.create(
+            emp = Employee(
                 full_name=request.POST.get("full_name", "").strip(),
                 employee_code=request.POST.get("employee_code", "").strip(),
                 position=request.POST.get("position", "").strip(),
@@ -235,6 +237,8 @@ def employee_create_view(request):
                 photo=photo,
                 is_active=request.POST.get("is_active", "on") == "on",
             )
+            emp.full_clean()
+            emp.save()
             log_audit_event(
                 actor=request.user,
                 action="EMPLOYEE_CREATED",
@@ -260,6 +264,12 @@ def employee_edit_view(request, emp_id):
     emp = get_object_or_404(Employee, pk=emp_id)
     if request.method == "POST":
         photo = request.FILES.get("photo")
+        old_values = {
+            "full_name": emp.full_name,
+            "employee_code": emp.employee_code,
+            "email": emp.email,
+            "is_active": emp.is_active,
+        }
         try:
             if photo:
                 validate_uploaded_file(photo, allow_pdf=False)
@@ -271,13 +281,15 @@ def employee_edit_view(request, emp_id):
             emp.email = request.POST.get("email", "").strip()
             emp.phone = request.POST.get("phone", "").strip()
             emp.is_active = request.POST.get("is_active") == "on"
+            emp.full_clean()
             emp.save()
             log_audit_event(
                 actor=request.user,
                 action="EMPLOYEE_UPDATED",
                 object_type="Employee",
                 object_id=str(emp.pk),
-                new_values={"full_name": emp.full_name, "is_active": emp.is_active},
+                old_values=old_values,
+                new_values={"full_name": emp.full_name, "email": emp.email, "is_active": emp.is_active},
                 request=request,
             )
             messages.success(request, _("Карточка сотрудника обновлена."))
@@ -298,15 +310,17 @@ def employee_edit_view(request, emp_id):
 
 @login_required
 def organizations_list_view(request):
-    organizations = Organization.objects.all().order_by("name")
-    return render(request, "dashboard/organizations_list.html", {"organizations": organizations})
+    from apps.dashboard.views import paginate_queryset
+
+    page_obj = paginate_queryset(request, Organization.objects.all().order_by("name"))
+    return render(request, "dashboard/organizations_list.html", {"organizations": page_obj, "page_obj": page_obj})
 
 
 @role_required(UserRole.SYSTEM_ADMIN, UserRole.SECURITY_ADMIN, UserRole.ORG_MANAGER, UserRole.RECEPTION)
 def organization_create_view(request):
     if request.method == "POST":
         try:
-            org = Organization.objects.create(
+            org = Organization(
                 name=request.POST.get("name", "").strip(),
                 code=request.POST.get("code", "").strip(),
                 contact_person=request.POST.get("contact_person", "").strip(),
@@ -314,6 +328,8 @@ def organization_create_view(request):
                 address=request.POST.get("address", "").strip(),
                 is_active=request.POST.get("is_active", "on") == "on",
             )
+            org.full_clean()
+            org.save()
             log_audit_event(
                 actor=request.user,
                 action="ORGANIZATION_CREATED",
@@ -334,6 +350,7 @@ def organization_create_view(request):
 def organization_edit_view(request, org_id):
     org = get_object_or_404(Organization, pk=org_id)
     if request.method == "POST":
+        old_values = {"name": org.name, "code": org.code, "is_active": org.is_active}
         try:
             org.name = request.POST.get("name", "").strip()
             org.code = request.POST.get("code", "").strip()
@@ -341,12 +358,14 @@ def organization_edit_view(request, org_id):
             org.phone = request.POST.get("phone", "").strip()
             org.address = request.POST.get("address", "").strip()
             org.is_active = request.POST.get("is_active") == "on"
+            org.full_clean()
             org.save()
             log_audit_event(
                 actor=request.user,
                 action="ORGANIZATION_UPDATED",
                 object_type="Organization",
                 object_id=str(org.pk),
+                old_values=old_values,
                 new_values={"name": org.name, "is_active": org.is_active},
                 request=request,
             )
@@ -360,8 +379,13 @@ def organization_edit_view(request, org_id):
 
 @login_required
 def visitors_list_view(request):
-    visitors = Visitor.objects.select_related("organization_ref").all().order_by("full_name")[:300]
-    return render(request, "dashboard/visitors_list.html", {"visitors": visitors})
+    from apps.dashboard.views import paginate_queryset
+
+    page_obj = paginate_queryset(
+        request,
+        Visitor.objects.select_related("organization_ref").all().order_by("full_name"),
+    )
+    return render(request, "dashboard/visitors_list.html", {"visitors": page_obj, "page_obj": page_obj})
 
 
 @role_required(UserRole.SYSTEM_ADMIN, UserRole.SECURITY_ADMIN, UserRole.ORG_MANAGER, UserRole.RECEPTION)
@@ -375,7 +399,7 @@ def visitor_create_view(request):
             org_text = request.POST.get("organization", "").strip()
             if not org_ref_id and not org_text:
                 raise ValidationError(_("Выберите организацию из справочника или укажите название."))
-            vis = Visitor.objects.create(
+            vis = Visitor(
                 full_name=request.POST.get("full_name", "").strip(),
                 organization_ref_id=org_ref_id,
                 organization=org_text,
@@ -384,6 +408,8 @@ def visitor_create_view(request):
                 photo=photo,
                 is_active=request.POST.get("is_active", "on") == "on",
             )
+            vis.full_clean()
+            vis.save()
             log_audit_event(
                 actor=request.user,
                 action="VISITOR_CREATED",
@@ -409,6 +435,7 @@ def visitor_edit_view(request, vis_id):
     vis = get_object_or_404(Visitor, pk=vis_id)
     if request.method == "POST":
         photo = request.FILES.get("photo")
+        old_values = {"full_name": vis.full_name, "organization": vis.organization, "is_active": vis.is_active}
         try:
             if photo:
                 validate_uploaded_file(photo, allow_pdf=False)
@@ -421,12 +448,14 @@ def visitor_edit_view(request, vis_id):
             vis.phone = request.POST.get("phone", "").strip()
             vis.document_reference = request.POST.get("document_reference", "").strip()
             vis.is_active = request.POST.get("is_active") == "on"
+            vis.full_clean()
             vis.save()
             log_audit_event(
                 actor=request.user,
                 action="VISITOR_UPDATED",
                 object_type="Visitor",
                 object_id=str(vis.pk),
+                old_values=old_values,
                 new_values={"full_name": vis.full_name, "organization": vis.organization},
                 request=request,
             )
@@ -565,8 +594,19 @@ def access_policy_create_view(request):
 
 @role_required(UserRole.SYSTEM_ADMIN, UserRole.SECURITY_ADMIN, UserRole.ACCESS_CONTROL_ADMIN)
 def integrations_list_view(request):
+    from apps.integrations.models import IntegrationCommand
+
     integrations = Integration.objects.all().order_by("name")
-    return render(request, "dashboard/integrations_list.html", {"integrations": integrations})
+    dlq_commands = (
+        IntegrationCommand.objects.select_related("integration")
+        .filter(status__in=[IntegrationCommand.Status.DEAD_LETTER, IntegrationCommand.Status.RETRYING])
+        .order_by("-updated_at")[:25]
+    )
+    return render(
+        request,
+        "dashboard/integrations_list.html",
+        {"integrations": integrations, "dlq_commands": dlq_commands},
+    )
 
 
 @role_required(UserRole.SYSTEM_ADMIN, UserRole.SECURITY_ADMIN, UserRole.ACCESS_CONTROL_ADMIN)

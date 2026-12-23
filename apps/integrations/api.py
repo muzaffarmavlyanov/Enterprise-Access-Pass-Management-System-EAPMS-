@@ -1,12 +1,13 @@
 """REST API for ACS/VMS Integrations, Sync, Health Checks, and HMAC-authenticated Webhooks."""
-from rest_framework import serializers, status, viewsets
+from rest_framework import generics, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import CanManageAccessControl
+from apps.accounts.models import UserRole
+from apps.accounts.permissions import CanManageAccessControl, RolePermission
 from apps.audit.services import log_audit_event
 from apps.integrations.models import Integration, IntegrationCommand
 from apps.integrations.services import (
@@ -42,6 +43,47 @@ class IntegrationSerializer(serializers.ModelSerializer):
 
     def get_mode_label(self, obj) -> str:
         return "MOCK / REFERENCE" if obj.is_mock else "PRODUCTION"
+
+
+class IntegrationCommandSerializer(serializers.ModelSerializer):
+    integration_code = serializers.CharField(source="integration.code", read_only=True)
+    integration_name = serializers.CharField(source="integration.name", read_only=True)
+
+    class Meta:
+        model = IntegrationCommand
+        fields = [
+            "id",
+            "integration",
+            "integration_code",
+            "integration_name",
+            "command_type",
+            "status",
+            "retry_count",
+            "max_retries",
+            "next_retry_at",
+            "last_error",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+
+class CanViewIntegrationCommands(RolePermission):
+    allowed_roles = (
+        UserRole.SYSTEM_ADMIN,
+        UserRole.SECURITY_ADMIN,
+        UserRole.ACCESS_CONTROL_ADMIN,
+    )
+
+
+class IntegrationCommandListAPIView(generics.ListAPIView):
+    """Read-only outbox and DLQ command monitor for access-control administrators."""
+
+    queryset = IntegrationCommand.objects.select_related("integration").order_by("-created_at")
+    serializer_class = IntegrationCommandSerializer
+    permission_classes = [CanViewIntegrationCommands]
+    filterset_fields = ["status", "command_type", "integration"]
+    ordering_fields = ["created_at", "updated_at", "retry_count"]
 
 
 class IntegrationViewSet(viewsets.ModelViewSet):

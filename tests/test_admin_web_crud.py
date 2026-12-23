@@ -10,8 +10,8 @@ from apps.visitors.models import Organization, Visitor
 
 
 @pytest.mark.django_db
-def test_system_admin_full_web_ui_crud_workflows(client, sys_admin):
-    client.force_login(sys_admin)
+def test_system_admin_full_web_ui_crud_workflows(client, sys_admin, login_with_mfa):
+    login_with_mfa(client, sys_admin)
 
     # 1. Create Department (Org Structure)
     r = client.post("/departments/create/", {"code": "OPS-01", "name": "Операционный блок", "is_active": "on"})

@@ -1,4 +1,7 @@
 """Transactional AccessEvent recording, one-time consumption, anti-passback, and occupancy."""
+from datetime import timedelta
+
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -9,6 +12,7 @@ from apps.access_events.models import AccessEvent
 from apps.audit.services import log_audit_event
 from apps.passes.models import Pass
 from apps.qr_validation.models import DynamicQRNonce, QRValidation
+from apps.qr_validation.services import _check_policy_and_antipassback
 
 GRANTED_PASSAGE_TYPES = frozenset(
     {
@@ -63,38 +67,53 @@ def record_access_event(
             if locked_pass.status != Pass.Status.ACTIVE:
                 raise ValidationError(_("Невозможно подтвердить проход: пропуск не активен."))
 
+            if locked_pass.valid_from and now < locked_pass.valid_from:
+                raise ValidationError(_("Невозможно подтвердить проход: срок действия пропуска ещё не начался."))
+            if locked_pass.valid_until and now > locked_pass.valid_until:
+                raise ValidationError(_("Невозможно подтвердить проход: срок действия пропуска истёк."))
+
+            if qr_validation is not None:
+                if qr_validation.result != QRValidation.Result.VALID:
+                    raise ValidationError(_("Невозможно подтвердить проход по неуспешной проверке QR."))
+                if qr_validation.access_pass_id != locked_pass.pk:
+                    raise ValidationError(_("Проверка QR относится к другому пропуску."))
+
             # Consume dynamic QR nonce atomically if linked to a Dynamic QR validation
             if qr_validation and qr_validation.dynamic_nonce_id:
-                updated = DynamicQRNonce.objects.filter(
-                    pk=qr_validation.dynamic_nonce_id,
-                    used_at__isnull=True,
-                ).update(used_at=now)
-                if updated != 1:
+                skew = timedelta(seconds=int(getattr(settings, "QR_CLOCK_SKEW_SECONDS", 10)))
+                nonce_obj = DynamicQRNonce.objects.select_for_update().filter(
+                    pk=qr_validation.dynamic_nonce_id
+                ).first()
+                if nonce_obj is None or nonce_obj.used_at is not None:
                     raise ValidationError(_("Одноразовый токен динамического QR уже использован."))
+                if now > nonce_obj.expires_at + skew:
+                    raise ValidationError(_("Срок действия одноразового токена динамического QR истёк."))
+                nonce_obj.used_at = now
+                nonce_obj.save(update_fields=["used_at"])
 
-            # Enforce Anti-passback atomically under Pass row lock
-            policy = locked_pass.access_policy
-            if policy and policy.is_active and policy.enforce_anti_passback:
-                if event_type in {AccessEvent.EventType.ENTRY, AccessEvent.EventType.MANUAL_ENTRY}:
-                    last_ev = (
-                        AccessEvent.objects.filter(
-                            access_pass=locked_pass,
-                            event_type__in=[
-                                AccessEvent.EventType.ENTRY,
-                                AccessEvent.EventType.EXIT,
-                                AccessEvent.EventType.MANUAL_ENTRY,
-                                AccessEvent.EventType.MANUAL_EXIT,
-                            ],
-                            result=AccessEvent.Result.GRANTED,
-                        )
-                        .order_by("-timestamp")
-                        .first()
-                    )
-                    if last_ev and last_ev.event_type in {
-                        AccessEvent.EventType.ENTRY,
-                        AccessEvent.EventType.MANUAL_ENTRY,
-                    }:
-                        raise ValidationError(_("Нарушение Anti-passback: повторный вход без выхода."))
+            # Enforce AccessPolicy (zones, schedule, dynamic QR, daily limit) and Anti-passback under Pass lock
+            intended_direction = (
+                "EXIT"
+                if event_type in {AccessEvent.EventType.EXIT, AccessEvent.EventType.MANUAL_EXIT}
+                else "ENTRY"
+            )
+            token_mode = (
+                Pass.QRMode.DYNAMIC
+                if (qr_validation and qr_validation.dynamic_nonce_id)
+                or source in {AccessEvent.Source.WEBHOOK, AccessEvent.Source.ACS_CONTROLLER, AccessEvent.Source.SYNC_JOB}
+                or (qr_validation is None and not (locked_pass.access_policy and locked_pass.access_policy.is_active and locked_pass.access_policy.require_dynamic_qr))
+                else Pass.QRMode.STATIC
+            )
+
+            policy_error = _check_policy_and_antipassback(
+                access_pass=locked_pass,
+                access_point=access_point,
+                intended_direction=intended_direction,
+                token_mode=token_mode,
+                now=now,
+            )
+            if policy_error:
+                raise ValidationError(_(f"Доступ запрещён политикой безопасности ({policy_error})."))
 
             # Transition ONE_TIME temporary pass to USED atomically
             if (
@@ -104,24 +123,26 @@ def record_access_event(
                 locked_pass.status = Pass.Status.USED
                 locked_pass.save(update_fields=["status", "updated_at"])
 
-    # 3. Create AccessEvent
+    # 3. Create AccessEvent inside a nested savepoint so PostgreSQL IntegrityError recovery
+    # does not abort the outer atomic block
     try:
-        event = AccessEvent.objects.create(
-            access_pass=locked_pass,
-            qr_validation=qr_validation,
-            event_type=event_type,
-            access_point=access_point,
-            controller=controller or access_point.controller,
-            operator=operator if getattr(operator, "is_authenticated", False) else None,
-            timestamp=now,
-            result=result,
-            reason_code=reason_code,
-            source=source,
-            integration_source=integration_source,
-            external_event_id=external_event_id,
-            vms_camera_id=access_point.vms_camera_id,
-            metadata=metadata or {},
-        )
+        with transaction.atomic():
+            event = AccessEvent.objects.create(
+                access_pass=locked_pass,
+                qr_validation=qr_validation,
+                event_type=event_type,
+                access_point=access_point,
+                controller=controller or access_point.controller,
+                operator=operator if getattr(operator, "is_authenticated", False) else None,
+                timestamp=now,
+                result=result,
+                reason_code=reason_code,
+                source=source,
+                integration_source=integration_source,
+                external_event_id=external_event_id,
+                vms_camera_id=access_point.vms_camera_id,
+                metadata=metadata or {},
+            )
     except IntegrityError:
         if external_event_id:
             existing = AccessEvent.objects.get(

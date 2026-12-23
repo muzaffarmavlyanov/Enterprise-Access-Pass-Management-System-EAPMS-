@@ -2,16 +2,21 @@
 import csv
 import io
 
+from datetime import datetime, time
+
 from django.http import HttpResponse
+from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_datetime
 from openpyxl import Workbook
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.pdfgen import canvas
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.access_events.models import AccessEvent
-from apps.accounts.permissions import CanExportReports
+from apps.accounts.permissions import CanExportReports, CanViewAudit
 from apps.audit.models import AuditLog
 from apps.audit.services import log_audit_event
 from apps.integrations.models import Integration
@@ -20,9 +25,33 @@ from apps.passes.pdf_service import _ensure_cyrillic_font
 from apps.qr_validation.models import QRValidation
 
 
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def sanitize_spreadsheet_cell(value):
+    """Neutralize spreadsheet formula injection in CSV/XLSX cells."""
+    if isinstance(value, str) and value.startswith(FORMULA_PREFIXES):
+        return f"'{value}"
+    return value
+
+
+def _parse_date_param(raw_value: str | None, *, end_of_day: bool = False):
+    if not raw_value:
+        return None
+    raw = str(raw_value).strip()
+    dt = parse_datetime(raw)
+    if dt is not None:
+        return timezone.make_aware(dt, timezone.get_current_timezone()) if timezone.is_naive(dt) else dt
+    d = parse_date(raw)
+    if d is not None:
+        t = time(23, 59, 59, 999999) if end_of_day else time(0, 0, 0)
+        return timezone.make_aware(datetime.combine(d, t), timezone.get_current_timezone())
+    raise ValidationError({"date": f"Некорректный формат даты: '{raw}'. Используйте ISO 8601 (YYYY-MM-DD)."})
+
+
 def _build_report_rows(report_type: str, params) -> tuple[list[str], list[list[str]]]:
-    date_from = params.get("date_from")
-    date_to = params.get("date_to")
+    date_from = _parse_date_param(params.get("date_from"), end_of_day=False)
+    date_to = _parse_date_param(params.get("date_to"), end_of_day=True)
 
     if report_type in {"passes", "permanent_passes", "temporary_passes", "inactive_passes"}:
         qs = Pass.objects.select_related("employee", "visitor", "department").all()
@@ -34,6 +63,10 @@ def _build_report_rows(report_type: str, params) -> tuple[list[str], list[list[s
             qs = qs.filter(status__in=[Pass.Status.BLOCKED, Pass.Status.REVOKED, Pass.Status.EXPIRED])
         if params.get("status"):
             qs = qs.filter(status=params["status"])
+        if date_from:
+            qs = qs.filter(created_at__gte=date_from)
+        if date_to:
+            qs = qs.filter(created_at__lte=date_to)
         headers = ["Public ID", "Номер", "Тип", "Владелец", "Подразделение", "Статус", "Действует до"]
         rows = [
             [
@@ -81,6 +114,10 @@ def _build_report_rows(report_type: str, params) -> tuple[list[str], list[list[s
         qs = QRValidation.objects.select_related("access_pass", "access_point", "checked_by").all()
         if report_type == "antipassback_anomalies":
             qs = qs.filter(reason_code=QRValidation.ReasonCode.ANTI_PASSBACK_VIOLATION)
+        if date_from:
+            qs = qs.filter(checked_at__gte=date_from)
+        if date_to:
+            qs = qs.filter(checked_at__lte=date_to)
         headers = ["Время", "Результат", "Код причины", "Пропуск", "Точка", "Проверил"]
         rows = [
             [
@@ -97,6 +134,10 @@ def _build_report_rows(report_type: str, params) -> tuple[list[str], list[list[s
 
     if report_type == "audit":
         qs = AuditLog.objects.select_related("actor").all()
+        if date_from:
+            qs = qs.filter(timestamp__gte=date_from)
+        if date_to:
+            qs = qs.filter(timestamp__lte=date_to)
         headers = ["Время", "Пользователь", "Действие", "Объект", "ID", "Результат", "Correlation ID"]
         rows = [
             [
@@ -138,6 +179,12 @@ class ReportExportAPIView(APIView):
         report_type = request.query_params.get("type", "passes")
         fmt = request.query_params.get("format", "json").lower()
 
+        if report_type == "audit" and not CanViewAudit().has_permission(request, self):
+            return Response(
+                {"detail": "Недостаточно прав для экспорта журнала аудита."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         headers, rows = _build_report_rows(report_type, request.query_params)
         if not headers:
             return Response({"detail": "Неизвестный тип отчёта."}, status=status.HTTP_400_BAD_REQUEST)
@@ -156,8 +203,8 @@ class ReportExportAPIView(APIView):
         if fmt == "csv":
             buf = io.StringIO()
             writer = csv.writer(buf)
-            writer.writerow(headers)
-            writer.writerows(rows)
+            writer.writerow([sanitize_spreadsheet_cell(h) for h in headers])
+            writer.writerows([[sanitize_spreadsheet_cell(cell) for cell in row] for row in rows])
             resp = HttpResponse(buf.getvalue().encode("utf-8-sig"), content_type="text/csv; charset=utf-8")
             resp["Content-Disposition"] = f'attachment; filename="eapms_{report_type}.csv"'
             return resp
@@ -166,9 +213,9 @@ class ReportExportAPIView(APIView):
             wb = Workbook()
             ws = wb.active
             ws.title = report_type[:31]
-            ws.append(headers)
+            ws.append([sanitize_spreadsheet_cell(h) for h in headers])
             for row in rows:
-                ws.append(row)
+                ws.append([sanitize_spreadsheet_cell(cell) for cell in row])
             buf = io.BytesIO()
             wb.save(buf)
             buf.seek(0)

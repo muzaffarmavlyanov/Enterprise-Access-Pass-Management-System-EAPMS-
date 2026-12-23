@@ -6,10 +6,17 @@ from apps.accounts.models import UserRole
 
 def eapms_navigation(request):
     user = getattr(request, "user", None)
-    role = getattr(user, "role", None) if user and user.is_authenticated else None
+    is_auth = bool(user and user.is_authenticated)
+    role = getattr(user, "role", None) if is_auth else None
+    unread_count = 0
+    if is_auth:
+        from apps.notifications.models import Notification
+
+        unread_count = Notification.objects.filter(recipient=user, is_read=False).count()
     return {
         "ORGANIZATION_NAME": getattr(settings, "ORGANIZATION_NAME", "Enterprise Corp"),
         "USER_ROLE": role,
+        "UNREAD_NOTIFICATIONS_COUNT": unread_count,
         "CAN_MANAGE_USERS": role == UserRole.SYSTEM_ADMIN,
         "CAN_MANAGE_DEPARTMENTS": role in {UserRole.SYSTEM_ADMIN, UserRole.SECURITY_ADMIN, UserRole.HR_MANAGER},
         "CAN_MANAGE_EMPLOYEES": role in {UserRole.SYSTEM_ADMIN, UserRole.SECURITY_ADMIN, UserRole.HR_MANAGER},

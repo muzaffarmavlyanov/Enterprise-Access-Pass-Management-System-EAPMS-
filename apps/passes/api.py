@@ -3,8 +3,9 @@ from datetime import datetime
 
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils import timezone
 from django.utils.dateparse import parse_datetime
-from rest_framework import serializers, status, viewsets
+from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -19,12 +20,13 @@ from apps.passes.services import (
     approve_temporary_pass,
     block_pass,
     create_pass,
+    reissue_pass_qr,
     renew_pass,
     revoke_pass,
     unblock_pass,
 )
 from apps.passes.storage import serve_private_media, validate_uploaded_file
-from apps.qr_validation.services import get_active_static_qr_url, issue_qr_token
+from apps.qr_validation.services import get_active_static_qr_url
 
 
 class PassSerializer(serializers.ModelSerializer):
@@ -70,7 +72,12 @@ class PassDocumentSerializer(serializers.ModelSerializer):
         return value
 
 
-class PassViewSet(viewsets.ModelViewSet):
+class PassViewSet(
+    mixins.CreateModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.ListModelMixin,
+    viewsets.GenericViewSet,
+):
     queryset = Pass.objects.select_related(
         "employee",
         "employee__department",
@@ -143,6 +150,8 @@ class PassViewSet(viewsets.ModelViewSet):
         approval_id = request.data.get("approval_id")
         if approval_id:
             approval = CriticalActionApproval.objects.filter(pk=approval_id).first()
+            if approval is None:
+                raise ValidationError({"approval_id": "Запрос maker-checker не найден."})
         try:
             updated = unblock_pass(
                 access_pass=access_pass,
@@ -164,6 +173,8 @@ class PassViewSet(viewsets.ModelViewSet):
         approval_id = request.data.get("approval_id")
         if approval_id:
             approval = CriticalActionApproval.objects.filter(pk=approval_id).first()
+            if approval is None:
+                raise ValidationError({"approval_id": "Запрос maker-checker не найден."})
         try:
             updated = revoke_pass(
                 access_pass=access_pass,
@@ -185,6 +196,8 @@ class PassViewSet(viewsets.ModelViewSet):
         parsed_dt = parse_datetime(raw_dt) if isinstance(raw_dt, str) else None
         if not isinstance(parsed_dt, datetime):
             raise ValidationError({"valid_until": "Требуется корректная дата/время в формате ISO 8601."})
+        if timezone.is_naive(parsed_dt):
+            parsed_dt = timezone.make_aware(parsed_dt, timezone.get_current_timezone())
         try:
             updated = renew_pass(
                 access_pass=access_pass,
@@ -213,15 +226,12 @@ class PassViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="reissue-qr")
     def reissue_qr(self, request, public_id=None):
         access_pass = self.get_object()
-        if request.user.role not in {
-            UserRole.SYSTEM_ADMIN,
-            UserRole.SECURITY_ADMIN,
-            UserRole.PASS_REGISTRAR,
-            UserRole.HR_MANAGER,
-            UserRole.RECEPTION,
-        }:
-            raise PermissionDenied("Недостаточно прав для перевыпуска QR.")
-        token_obj, _signed, url = issue_qr_token(access_pass=access_pass, actor=request.user, request=request)
+        try:
+            token_obj, _signed, url = reissue_pass_qr(access_pass=access_pass, actor=request.user, request=request)
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc))
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.messages)
         return Response({"version": token_obj.version, "key_id": token_obj.key_id, "verification_url": url})
 
     @action(detail=True, methods=["get"], url_path="pdf")

@@ -55,9 +55,21 @@ class QRValidateAPIView(APIView):
         serializer.is_valid(raise_exception=True)
 
         ap = None
-        ap_code = serializer.validated_data.get("access_point_code")
+        ap_code = (serializer.validated_data.get("access_point_code") or "").strip()
         if ap_code:
             ap = AccessPoint.objects.select_related("zone").filter(code=ap_code, is_active=True).first()
+            if ap is None:
+                return Response(
+                    {
+                        "validation_id": None,
+                        "result": "INVALID",
+                        "valid": False,
+                        "reason_code": "ACCESS_POINT_INVALID",
+                        "detail": "Указанная точка доступа не найдена или неактивна.",
+                        "holder": {},
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
         outcome = validate_qr_token(
             raw_token_or_url=serializer.validated_data["token"],

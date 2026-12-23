@@ -7,9 +7,19 @@
         <div class="card shadow-sm">
             <div class="card-body">
                 <h4>{% trans "Настройка двухфакторной аутентификации (TOTP)" %}</h4>
+                {% if mfa_already_enabled %}
+                <div class="alert alert-info">{% trans "Двухфакторная аутентификация (TOTP) уже активирована для вашей учётной записи." %}</div>
+                <a href="/" class="btn btn-primary">{% trans "Перейти на главную" %}</a>
+                {% else %}
                 {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
-                <p class="small text-muted">{% trans "Добавьте следующую строку конфигурации в приложение-аутентификатор:" %}</p>
-                <pre class="bg-light p-2 border rounded small">{{ config_url }}</pre>
+                <p class="small text-muted">{% trans "Отсканируйте QR-код в приложении-аутентификаторе (Google Authenticator, FreeOTP, 2FAS и др.):" %}</p>
+                {% if qr_code_b64 %}
+                <div class="text-center my-3">
+                    <img src="data:image/png;base64,{{ qr_code_b64 }}" alt="TOTP MFA QR Code" class="img-fluid border rounded p-2 bg-white" style="max-width: 240px;">
+                </div>
+                {% endif %}
+                <p class="small text-muted mb-1">{% trans "Или добавьте строку конфигурации вручную:" %}</p>
+                <pre class="bg-light p-2 border rounded small text-break">{{ config_url }}</pre>
                 <form method="post">
                     {% csrf_token %}
                     <div class="mb-3">
@@ -18,6 +28,7 @@
                     </div>
                     <button type="submit" class="btn btn-primary">{% trans "Подтвердить и включить MFA" %}</button>
                 </form>
+                {% endif %}
             </div>
         </div>
     </div>

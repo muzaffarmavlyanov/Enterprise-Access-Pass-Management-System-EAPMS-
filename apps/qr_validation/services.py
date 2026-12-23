@@ -33,23 +33,24 @@ class ValidationOutcome:
 def issue_qr_token(*, access_pass: Pass, actor=None, mode: str | None = None, request=None) -> tuple[QRToken, str, str]:
     """Issue a new QRToken version, automatically revoking any previous active tokens for the pass."""
     now = timezone.now()
-    QRToken.objects.filter(access_pass=access_pass, is_revoked=False).update(
+    locked_pass = Pass.objects.select_for_update().get(pk=access_pass.pk)
+    QRToken.objects.filter(access_pass=locked_pass, is_revoked=False).update(
         is_revoked=True,
         revoked_at=now,
         revocation_reason="REISSUED",
     )
     last_version = (
-        QRToken.objects.filter(access_pass=access_pass).order_by("-version").values_list("version", flat=True).first()
+        QRToken.objects.filter(access_pass=locked_pass).order_by("-version").values_list("version", flat=True).first()
         or 0
     )
-    resolved_mode = mode or access_pass.qr_mode
+    resolved_mode = mode or locked_pass.qr_mode
     token_obj = QRToken(
-        access_pass=access_pass,
+        access_pass=locked_pass,
         version=last_version + 1,
         mode=resolved_mode,
         issued_by=actor if getattr(actor, "is_authenticated", False) else None,
     )
-    signed_token, key_id = sign_qr_payload(token_id=str(token_obj.id), mode=Pass.QRMode.STATIC)
+    signed_token, key_id = sign_qr_payload(token_id=str(token_obj.id), mode=resolved_mode)
     token_obj.key_id = key_id
     token_obj.token_hash = hash_value(signed_token)
     token_obj.save()
@@ -73,7 +74,7 @@ def get_active_static_qr_url(access_pass: Pass) -> str:
     if token_obj is None:
         token_obj, signed_token, url = issue_qr_token(access_pass=access_pass, mode=access_pass.qr_mode)
         return url
-    signed_token, _kid = sign_qr_payload(token_id=str(token_obj.id), mode=Pass.QRMode.STATIC)
+    signed_token, _kid = sign_qr_payload(token_id=str(token_obj.id), mode=access_pass.qr_mode)
     return build_verification_url(signed_token)
 
 
@@ -125,9 +126,13 @@ def _check_policy_and_antipassback(
 ) -> str | None:
     """Evaluate AccessPolicy (zone, time window, weekday, dynamic QR, daily limit) and Anti-passback."""
     policy = access_pass.access_policy
+    if (
+        access_pass.qr_mode == Pass.QRMode.DYNAMIC
+        or (policy and policy.is_active and policy.require_dynamic_qr)
+    ) and token_mode != Pass.QRMode.DYNAMIC:
+        return QRValidation.ReasonCode.DYNAMIC_QR_REQUIRED
+
     if policy and policy.is_active:
-        if policy.require_dynamic_qr and token_mode != Pass.QRMode.DYNAMIC:
-            return QRValidation.ReasonCode.DYNAMIC_QR_REQUIRED
 
         if access_point is not None and policy.allowed_zones.exists():
             if not policy.allowed_zones.filter(pk=access_point.zone_id).exists():
@@ -139,7 +144,12 @@ def _check_policy_and_antipassback(
 
         if policy.allowed_from_time and policy.allowed_until_time:
             current_t = local_now.time()
-            if not (policy.allowed_from_time <= current_t <= policy.allowed_until_time):
+            if policy.allowed_from_time <= policy.allowed_until_time:
+                in_window = policy.allowed_from_time <= current_t <= policy.allowed_until_time
+            else:
+                # Overnight shift window (e.g., 22:00 - 06:00)
+                in_window = current_t >= policy.allowed_from_time or current_t <= policy.allowed_until_time
+            if not in_window:
                 return QRValidation.ReasonCode.TIME_WINDOW_DENIED
 
         if policy.max_entries_per_day:

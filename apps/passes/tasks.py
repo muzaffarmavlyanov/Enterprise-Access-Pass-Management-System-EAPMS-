@@ -4,6 +4,7 @@ from pathlib import Path
 
 from celery import shared_task
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import UserRole
@@ -11,29 +12,40 @@ from apps.audit.services import log_audit_event
 from apps.notifications.models import Notification
 from apps.notifications.services import notify_roles
 from apps.passes.models import Pass
+from apps.passes.services import _enqueue_acs_revocation
 from apps.qr_validation.models import DynamicQRNonce
 
 
 @shared_task(name="apps.passes.tasks.expire_outdated_passes")
 def expire_outdated_passes() -> int:
-    """Mark active passes whose valid_until has elapsed as EXPIRED."""
+    """Mark active passes whose valid_until has elapsed as EXPIRED and enqueue ACS revocations."""
     now = timezone.now()
-    qs = Pass.objects.filter(
-        status=Pass.Status.ACTIVE,
-        valid_until__isnull=False,
-        valid_until__lte=now,
-    )
-    count = qs.update(status=Pass.Status.EXPIRED, updated_at=now)
-    if count:
+    expired_count = 0
+    with transaction.atomic():
+        outdated = list(
+            Pass.objects.select_for_update(skip_locked=True).filter(
+                status=Pass.Status.ACTIVE,
+                valid_until__isnull=False,
+                valid_until__lte=now,
+            )
+        )
+        for access_pass in outdated:
+            access_pass.status = Pass.Status.EXPIRED
+            access_pass.updated_at = now
+            access_pass.save(update_fields=["status", "updated_at"])
+            _enqueue_acs_revocation(access_pass)
+            expired_count += 1
+
+    if expired_count:
         log_audit_event(
             service_account="celery:expire_outdated_passes",
             action="PASSES_AUTO_EXPIRED",
             object_type="Pass",
             object_id="BATCH",
-            new_values={"expired_count": count},
+            new_values={"expired_count": expired_count},
             result="SUCCESS",
         )
-    return count
+    return expired_count
 
 
 @shared_task(name="apps.passes.tasks.notify_expiring_passes")
@@ -41,7 +53,7 @@ def notify_expiring_passes(days_ahead: int = 3) -> int:
     """Send deduplicated notifications for passes expiring within days_ahead."""
     now = timezone.now()
     cutoff = now + timedelta(days=days_ahead)
-    expiring = Pass.objects.filter(
+    expiring = Pass.objects.select_related("employee", "visitor").filter(
         status=Pass.Status.ACTIVE,
         valid_until__isnull=False,
         valid_until__gt=now,

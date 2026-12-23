@@ -8,7 +8,8 @@ from apps.accounts.api import UserViewSet
 from apps.audit.api import AuditLogViewSet
 from apps.departments.api import DepartmentViewSet
 from apps.employees.api import EmployeeViewSet
-from apps.integrations.api import IntegrationViewSet, IntegrationWebhookAPIView
+from apps.integrations.api import IntegrationCommandListAPIView, IntegrationViewSet, IntegrationWebhookAPIView
+from apps.notifications.api import NotificationViewSet
 from apps.passes.api import PassViewSet, protected_media_view
 from apps.qr_validation.api import QRGenerateAPIView, QRValidateAPIView
 from apps.reports.api import ReportExportAPIView
@@ -26,11 +27,13 @@ router.register("access-points", AccessPointViewSet, basename="api-access-points
 router.register("access-control/controllers", AccessControllerViewSet, basename="api-controllers")
 router.register("access-control/policies", AccessPolicyViewSet, basename="api-policies")
 router.register("integrations", IntegrationViewSet, basename="api-integrations")
+router.register("notifications", NotificationViewSet, basename="api-notifications")
 router.register("audit", AuditLogViewSet, basename="api-audit")
 
 urlpatterns = [
     path("qr/generate/", QRGenerateAPIView.as_view(), name="api-qr-generate"),
     path("qr/validate/", QRValidateAPIView.as_view(), name="api-qr-validate"),
+    path("integrations/commands/", IntegrationCommandListAPIView.as_view(), name="api-integration-commands"),
     path("integrations/<str:integration_code>/webhook/", IntegrationWebhookAPIView.as_view(), name="api-integration-webhook"),
     path("reports/", ReportExportAPIView.as_view(), name="api-reports"),
     path("media/<path:file_path>", protected_media_view, name="api-protected-media"),

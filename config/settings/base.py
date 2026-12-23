@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 import environ
+from django.contrib.messages import constants as message_constants
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -166,6 +167,11 @@ MAX_UPLOAD_SIZE_BYTES = MAX_UPLOAD_SIZE_MB * 1024 * 1024
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# Bootstrap 5 alert class mapping for Django messages
+MESSAGE_TAGS = {
+    message_constants.ERROR: "danger",
+}
+
 # Session & Cookie Defaults
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
@@ -179,6 +185,7 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 LOGIN_RATE_LIMIT_MAX_ATTEMPTS = env("LOGIN_RATE_LIMIT_MAX_ATTEMPTS")
 LOGIN_RATE_LIMIT_WINDOW_SECONDS = env("LOGIN_RATE_LIMIT_WINDOW_SECONDS")
 WEBHOOK_REPLAY_WINDOW_SECONDS = env("WEBHOOK_REPLAY_WINDOW_SECONDS")
+TRUSTED_PROXY_NETWORKS = env.list("TRUSTED_PROXY_NETWORKS", default=["127.0.0.1/32", "::1/128"])
 
 # QR Cryptographic Key Ring
 _raw_qr_keys = env("QR_SIGNING_KEYS", default='{"k1":"dev-qr-signing-key-change-in-production-32b"}')
@@ -207,14 +214,16 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_SOFT_TIME_LIMIT = 240
 CELERY_TASK_TIME_LIMIT = 300
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 
 # Django REST Framework
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.SessionAuthentication",
-        "rest_framework.authentication.BasicAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",

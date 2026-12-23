@@ -8,22 +8,109 @@
     <a href="{% url 'dashboard:passes_create' %}" class="btn btn-primary">{% trans "Создать пропуск" %}</a>
     {% endif %}
 </div>
-<form method="get" class="row g-2 mb-3">
-    <div class="col-md-5"><input type="text" name="q" value="{{ q }}" class="form-control" placeholder="{% trans 'Поиск по ФИО, ID, номеру, организации...' %}"></div>
-    <div class="col-md-3">
-        <select name="status" class="form-select">
-            <option value="">{% trans "Все статусы" %}</option>
-            {% for val, label in status_choices %}
-            <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-        </select>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body py-3">
+        <form method="get" class="row g-2">
+            <div class="col-md-3">
+                <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="{% trans 'Общий поиск...' %}">
+            </div>
+            <div class="col-md-3">
+                <input type="text" name="holder" value="{{ filters.holder }}" class="form-control form-control-sm" placeholder="{% trans 'Владелец (ФИО)' %}">
+            </div>
+            <div class="col-md-3">
+                <select name="organization" class="form-select form-select-sm">
+                    <option value="">{% trans "Все компании посетителей" %}</option>
+                    {% for org in organizations %}
+                    <option value="{{ org.pk }}" {% if filters.organization == org.pk|stringformat:"s" %}selected{% endif %}>{{ org.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <select name="department" class="form-select form-select-sm">
+                    <option value="">{% trans "Все подразделения" %}</option>
+                    {% for dept in departments %}
+                    <option value="{{ dept.pk }}" {% if filters.department == dept.pk|stringformat:"s" %}selected{% endif %}>{{ dept.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-2">
+                <input type="text" name="pass_number" value="{{ filters.pass_number }}" class="form-control form-control-sm" placeholder="{% trans 'Номер пропуска' %}">
+            </div>
+            <div class="col-md-2">
+                <input type="text" name="public_id" value="{{ filters.public_id }}" class="form-control form-control-sm" placeholder="{% trans 'Public ID' %}">
+            </div>
+            {% if filter_mode != "permanent" and filter_mode != "temporary" %}
+            <div class="col-md-2">
+                <select name="pass_type" class="form-select form-select-sm">
+                    <option value="">{% trans "Все типы" %}</option>
+                    {% for val, label in pass_type_choices %}
+                    <option value="{{ val }}" {% if filters.pass_type == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
+            <div class="col-md-2">
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">{% trans "Все статусы" %}</option>
+                    {% for val, label in status_choices %}
+                    <option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="usage_mode" class="form-select form-select-sm">
+                    <option value="">{% trans "Все режимы" %}</option>
+                    {% for val, label in usage_mode_choices %}
+                    <option value="{{ val }}" {% if filters.usage_mode == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="qr_mode" class="form-select form-select-sm">
+                    <option value="">{% trans "Все QR" %}</option>
+                    {% for val, label in qr_mode_choices %}
+                    <option value="{{ val }}" {% if filters.qr_mode == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-3">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text">{% trans "До от" %}</span>
+                    <input type="date" name="valid_until_from" value="{{ filters.valid_until_from }}" class="form-control">
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text">{% trans "До по" %}</span>
+                    <input type="date" name="valid_until_to" value="{{ filters.valid_until_to }}" class="form-control">
+                </div>
+            </div>
+            <div class="col-md-6 d-flex justify-content-end gap-2">
+                <a href="{{ request.path }}" class="btn btn-sm btn-outline-secondary">{% trans "Сбросить" %}</a>
+                <button type="submit" class="btn btn-sm btn-primary px-4">{% trans "Применить" %}</button>
+            </div>
+        </form>
     </div>
-    <div class="col-md-2"><button type="submit" class="btn btn-outline-primary w-100">{% trans "Найти" %}</button></div>
-</form>
+</div>
+
 <div class="card shadow-sm">
     <div class="table-responsive">
         <table class="table table-hover mb-0">
-            <thead><tr><th>{% trans "Номер" %}</th><th>{% trans "Public ID" %}</th><th>{% trans "Тип" %}</th><th>{% trans "Владелец" %}</th><th>{% trans "Статус" %}</th><th>{% trans "Действует до" %}</th><th></th></tr></thead>
+            <thead>
+                <tr>
+                    <th>{% trans "Номер" %}</th>
+                    <th>{% trans "Public ID" %}</th>
+                    <th>{% trans "Тип" %}</th>
+                    <th>{% trans "Владелец" %}</th>
+                    <th>{% trans "Компания / Организация" %}</th>
+                    <th>{% trans "Статус" %}</th>
+                    <th>{% trans "Действует до" %}</th>
+                    <th></th>
+                </tr>
+            </thead>
             <tbody>
             {% for p in passes %}
                 <tr>
@@ -31,15 +118,31 @@
                     <td><code>{{ p.public_id }}</code></td>
                     <td>{{ p.get_pass_type_display }}</td>
                     <td>{{ p.holder_name }}</td>
+                    <td>
+                        {% if p.visitor %}
+                            {% if p.visitor.organization_ref %}
+                                {{ p.visitor.organization_ref.name }}
+                            {% elif p.visitor.organization %}
+                                {{ p.visitor.organization }}
+                            {% else %}
+                                —
+                            {% endif %}
+                        {% elif p.department %}
+                            {{ p.department.name }}
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
                     <td><span class="badge {% if p.status == 'ACTIVE' %}bg-success{% elif p.status == 'BLOCKED' or p.status == 'REVOKED' %}bg-danger{% else %}bg-secondary{% endif %}">{{ p.get_status_display }}</span></td>
                     <td>{{ p.valid_until|date:"d.m.Y H:i"|default:"Бессрочно" }}</td>
                     <td><a href="{% url 'dashboard:pass_detail' p.public_id %}" class="btn btn-sm btn-outline-secondary">{% trans "Открыть" %}</a></td>
                 </tr>
             {% empty %}
-                <tr><td colspan="7" class="text-center text-muted py-3">{% trans "Пропуска не найдены" %}</td></tr>
+                <tr><td colspan="8" class="text-center text-muted py-3">{% trans "Пропуска не найдены" %}</td></tr>
             {% endfor %}
             </tbody>
         </table>
     </div>
 </div>
+{% include "dashboard/_pagination.html" %}
 {% endblock %}

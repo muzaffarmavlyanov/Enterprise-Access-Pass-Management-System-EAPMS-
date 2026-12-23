@@ -46,10 +46,10 @@ def mask_sensitive_data(data: Any) -> Any:
 def _extract_ip(request) -> str | None:
     if request is None:
         return None
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR")
+    from apps.accounts.services import get_client_ip
+
+    ip = get_client_ip(request)
+    return None if ip == "unknown" else ip
 
 
 def log_audit_event(

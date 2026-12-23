@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Install minimal runtime deps + DejaVu Cyrillic fonts for ReportLab PDF badges
+# Install minimal runtime deps + DejaVu Cyrillic fonts + PostgreSQL client (Debian trixie ships PG 17 client >= PG 16)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-dejavu-core \
     postgresql-client \
